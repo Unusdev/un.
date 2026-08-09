@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+  }
+  video {
+    width: 100vw;
+    height: 100vh;
+    object-fit: cover;
+  }
+</style>
+</head>
+<body>
+  <video id="intro" src="UMBIntro.mp4" autoplay></video>
+  <script>
+    const video = document.getElementById('intro');
+    video.addEventListener('ended', () => window.close());
+    video.addEventListener('error', (e) => {
+      console.error('Splash video failed to load/play:', video.error);
+      window.close();
+    });
+    // safety net: if nothing happens within 15s, close anyway
+    setTimeout(() => window.close(), 15000);
+  </script>
+</body>
+</html>

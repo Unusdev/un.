@@ -1,0 +1,378 @@
+:root {
+  --accent: #ffb545;
+  --dock-bg: rgba(255, 255, 255, 0.22);
+  --dock-border: rgba(255, 255, 255, 0.4);
+  --menubar-bg: rgba(28, 28, 30, 0.45);
+  --menubar-border: rgba(255, 255, 255, 0.08);
+  --text: #f5f5f7;
+  --text-dim: rgba(245, 245, 247, 0.72);
+  --text-faint: rgba(245, 245, 247, 0.5);
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif;
+  --dd-bg: rgba(40, 40, 44, 0.78);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+#desktop {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#wallpaper {
+  position: absolute;
+  inset: 0;
+  background-image: url('wallpaper.png');
+  background-size: cover;
+  background-position: center;
+}
+
+/* ---------- Menu Bar ---------- */
+
+#menubar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 10px;
+  background: var(--menubar-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-bottom: 1px solid var(--menubar-border);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  z-index: 30;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.traffic-lights {
+  display: flex;
+  gap: 8px;
+  margin-right: 14px;
+  -webkit-app-region: no-drag;
+}
+
+.light {
+  appearance: none;
+  border: none;
+  padding: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  cursor: pointer;
+  opacity: 0.95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+.light svg {
+  width: 7px;
+  height: 7px;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+.light svg path {
+  stroke: rgba(70, 20, 0, 0.75);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  fill: none;
+}
+.traffic-lights:hover .light svg { opacity: 1; }
+.light:active { filter: brightness(0.85); }
+
+.light.red { background: linear-gradient(180deg, #ff6a5f, #f2382b); }
+.light.yellow { background: linear-gradient(180deg, #ffd452, #f5a800); }
+.light.green { background: linear-gradient(180deg, #6fdc55, #22ad2d); }
+
+.mb-apple {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  height: 100%;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  border-radius: 4px;
+}
+.mb-apple:hover { background: rgba(255, 255, 255, 0.12); }
+.apple-glyph {
+  width: 14px;
+  height: 14px;
+  fill: var(--text);
+}
+
+.mb-title {
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  padding-right: 18px;
+}
+
+.mb-menu {
+  display: flex;
+  gap: 2px;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+.mb-menu span {
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  height: 100%;
+  color: var(--text-dim);
+  border-radius: 4px;
+  cursor: default;
+}
+.mb-menu span:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+}
+
+.mb-spacer { flex: 1; -webkit-app-region: drag; }
+
+.mb-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 12px;
+  -webkit-app-region: no-drag;
+}
+.status-icon {
+  appearance: none;
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+}
+.status-icon:hover { background: rgba(255, 255, 255, 0.12); }
+.status-icon svg {
+  width: 15px;
+  height: 12px;
+  fill: var(--text);
+  stroke: var(--text);
+}
+.status-icon.battery svg { width: 22px; height: 11px; }
+.status-icon.battery rect[stroke-width] { fill: none; stroke: var(--text); }
+.battery-fill { fill: var(--text); opacity: 0.9; }
+
+#clock {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+  padding: 0 4px;
+  -webkit-app-region: no-drag;
+}
+
+/* Apple menu dropdown */
+.apple-dropdown {
+  position: absolute;
+  top: 28px;
+  left: 8px;
+  min-width: 190px;
+  background: var(--dd-bg);
+  backdrop-filter: blur(30px) saturate(190%);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  display: none;
+  flex-direction: column;
+  z-index: 40;
+  font-size: 13px;
+}
+.apple-dropdown.open { display: flex; }
+.dd-item {
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--text);
+  cursor: default;
+}
+.dd-item:hover { background: #0a84ff; }
+.dd-item.strong { font-weight: 600; }
+.dd-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 5px 4px;
+}
+
+/* ---------- Desktop icons ---------- */
+
+#desktop-icons {
+  position: absolute;
+  top: 42px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  z-index: 5;
+}
+.desktop-icon {
+  width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  cursor: default;
+  user-select: none;
+}
+.desktop-icon:hover { background: rgba(255, 255, 255, 0.08); }
+.desktop-icon img {
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.desktop-icon span {
+  font-size: 11px;
+  color: var(--text);
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  line-height: 1.25;
+}
+
+/* ---------- Dock ---------- */
+
+#dock-wrap {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 20;
+}
+
+#dock {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--dock-bg);
+  border: 1px solid var(--dock-border);
+  border-radius: 20px;
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.dock-icon {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transform-origin: bottom center;
+  transition: transform 0.12s ease-out, margin 0.12s ease-out;
+  will-change: transform;
+}
+
+.dock-icon .glyph {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 13px;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4));
+  pointer-events: none;
+}
+
+.dock-icon .reflection {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 13px;
+  transform: scaleY(-1);
+  opacity: 0.25;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent 60%);
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent 60%);
+  pointer-events: none;
+}
+
+.dock-icon .tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 14px;
+  padding: 4px 10px;
+  background: rgba(30, 30, 34, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.dock-icon:hover .tooltip { opacity: 1; }
+
+.dock-icon .running-dot {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  box-shadow: 0 0 6px var(--accent);
+  transition: opacity 0.2s ease;
+}
+.dock-icon.running .running-dot { opacity: 1; }
+
+.dock-icon.launching { animation: bounce 0.5s ease; }
+
+@keyframes bounce {
+  0%   { transform: translateY(0) scale(1); }
+  30%  { transform: translateY(-22px) scale(1.05); }
+  50%  { transform: translateY(0) scale(0.96); }
+  70%  { transform: translateY(-8px) scale(1.02); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* Dock separator, shown automatically before the last icon if you want to
+   split "tools" from "system" items — add class="dock-sep" on an icon's
+   wrapper in renderer.js if you introduce a persistent/system group. */
+.dock-sep::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.25);
+}
