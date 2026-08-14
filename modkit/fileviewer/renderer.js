@@ -12,12 +12,12 @@ const els = {
 };
 
 const ICONS = {
-  dir: '📁',
+  dir: '\u{1F4C1}',    // 📁
   json: '{ }',
-  text: '≡',
-  image: '▨',
-  audio: '♪',
-  binary: '·',
+  text: '\u{1F4C4}',   // 📄
+  image: '\u{1F5BC}',  // 🖼
+  audio: '\u{1F3B5}',  // 🎵
+  binary: '\u{00B7}',  // ·
 };
 
 async function init() {
@@ -160,8 +160,8 @@ async function loadPreview(entry, relPath) {
       }
       await window.fileviewer.writeText(state.root, relPath, toWrite);
       saveBtn.disabled = true;
-      status.textContent = 'Saved ✓';
-      setTimeout(() => { if (status.textContent === 'Saved ✓') status.textContent = ''; }, 2000);
+      status.textContent = 'Saved \u2713';
+      setTimeout(() => { if (status.textContent === 'Saved \u2713') status.textContent = ''; }, 2000);
     };
   } else if (entry.type === 'image') {
     const dataUrl = await window.fileviewer.readBinary(state.root, relPath);
@@ -185,7 +185,7 @@ async function loadPreview(entry, relPath) {
 function appendReplaceButton(relPath, entry) {
   const btn = document.createElement('button');
   btn.className = 'replace-btn';
-  btn.textContent = 'Replace…';
+  btn.textContent = 'Replace\u2026';
   btn.onclick = async () => {
     const replaced = await window.fileviewer.replaceFile(state.root, relPath);
     if (replaced) loadPreview(entry, relPath);

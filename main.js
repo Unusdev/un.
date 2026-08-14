@@ -10,6 +10,7 @@ const path = require("path");
 const { registerFileViewer, openFileViewer, isFileViewerOpen } = require("./modkit/fileviewer/window");
 const { registerDesktop, openDesktop } = require("./modkit/desktop/window");
 const { registerAnimeEditor, openAnimeEditor, isAnimeEditorOpen } = require("./modkit/animeeditor/window");
+const { openSSMaker, isSSMakerOpen } = require("./modkit/ssmaker/window");
 
 let mainWindow;
 let menu;
@@ -108,6 +109,7 @@ function createWindow() {
     }
   });
 }
+
 const myMenu = [
   {
     role: "window",
@@ -169,6 +171,7 @@ const myMenu = [
     ]
   }
 ];
+
 if (process.platform === "darwin") {
   myMenu.unshift({
     label: app.name,
@@ -197,6 +200,7 @@ if (process.platform === "darwin") {
     ]
   });
 }
+
 app.whenReady().then(() => {
   registerFileViewer(ipcMain, {
     roots: {
@@ -223,6 +227,13 @@ app.whenReady().then(() => {
         icon: "animeeditoricon.png",
         launch: (BW) => openAnimeEditor(BW),
         isRunning: () => isAnimeEditorOpen()
+      },
+      {
+        id: "ssmaker",
+        label: "Sprite Sheet Maker",
+        icon: "spriteicon.png",
+        launch: (BW) => openSSMaker(BW),
+        isRunning: () => isSSMakerOpen()
       }
       // add more tools here later, e.g.:
       // { id: "soundeditor", label: "Sound Editor", icon: "🎚️", launch: (BW) => openSoundEditor(BW), isRunning: () => isSoundEditorOpen() },
@@ -235,11 +246,13 @@ app.whenReady().then(() => {
     }
   });
 });
+
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();
   }
 });
+
 app.on("before-quit", () => {
   app.quitting = true;
 });

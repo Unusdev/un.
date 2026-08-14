@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sprite Sheet Maker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="layout">
+    <aside id="sidebar">
+      <section class="panel">
+        <h3>Sheet</h3>
+        <label for="sheetName">Name</label>
+        <input type="text" id="sheetName" value="spritesheet">
+
+        <label for="columns">Frames per row</label>
+        <input type="number" id="columns" min="1" value="5">
+
+        <label for="padding">Padding (px)</label>
+        <input type="number" id="padding" min="0" value="0">
+
+        <label for="frameSizeMode">Frame size</label>
+        <select id="frameSizeMode">
+          <option value="auto">Auto (largest frame)</option>
+          <option value="fixed">Fixed</option>
+        </select>
+
+        <div id="fixedSizeRow" class="row hidden">
+          <div>
+            <label for="fixedWidth">Width</label>
+            <input type="number" id="fixedWidth" min="1" value="164">
+          </div>
+          <div>
+            <label for="fixedHeight">Height</label>
+            <input type="number" id="fixedHeight" min="1" value="164">
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3>Frames</h3>
+        <div id="dropzone">
+          <span>Drop images here or click to browse</span>
+          <input type="file" id="fileInput" accept="image/*" multiple hidden>
+        </div>
+        <div id="frameList"></div>
+      </section>
+
+      <button id="exportBtn" class="btn-primary">Export Sprite Sheet</button>
+    </aside>
+
+    <main id="preview">
+      <div id="canvasWrap">
+        <canvas id="sheetCanvas"></canvas>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

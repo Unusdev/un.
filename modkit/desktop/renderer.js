@@ -1,50 +1,53 @@
 const dockEl = document.getElementById('dock');
 const clockEl = document.getElementById('clock');
-const closeBtn = document.getElementById('closeBtn');
-const minimizeBtn = document.getElementById('minimizeBtn');
-const zoomBtn = document.getElementById('zoomBtn');
 const appleMenuBtn = document.getElementById('appleMenuBtn');
 const appleDropdown = document.getElementById('appleDropdown');
 const ddQuit = document.getElementById('ddQuit');
-const ddSleep = document.getElementById('ddSleep');
+const ddAbout = document.getElementById('ddAbout');
+const aboutModal = document.getElementById('aboutModal');
+const aboutCloseBtn = document.getElementById('aboutCloseBtn');
+const windowsEl = document.getElementById('windows');
 
-closeBtn.addEventListener('click', () => window.desktop.close());
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (appleDropdown.classList.contains('open')) {
+    if (aboutModal.classList.contains('open')) {
+      aboutModal.classList.remove('open');
+    } else if (appleDropdown.classList.contains('open')) {
       appleDropdown.classList.remove('open');
-    } else {
-      window.desktop.close();
     }
   }
 });
 
-// Yellow/green traffic lights are decorative in this shell (no real window
-// chrome to minimize/zoom), but give them a small acknowledging bounce so
-// they don't feel dead.
-[minimizeBtn, zoomBtn].forEach((btn) => {
-  btn.addEventListener('click', () => {
-    btn.style.transform = 'scale(0.85)';
-    setTimeout(() => { btn.style.transform = ''; }, 120);
-  });
-});
-
-// Apple menu
 appleMenuBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   appleDropdown.classList.toggle('open');
 });
 document.addEventListener('click', () => appleDropdown.classList.remove('open'));
 appleDropdown.addEventListener('click', (e) => e.stopPropagation());
+
+ddAbout.addEventListener('click', () => {
+  appleDropdown.classList.remove('open');
+  aboutModal.classList.add('open');
+});
+aboutCloseBtn.addEventListener('click', () => aboutModal.classList.remove('open'));
+aboutModal.addEventListener('click', (e) => {
+  if (e.target === aboutModal) aboutModal.classList.remove('open');
+});
+
 ddQuit.addEventListener('click', () => window.desktop.close());
-ddSleep.addEventListener('click', () => appleDropdown.classList.remove('open'));
 
 let tools = [];
 let iconEls = [];
 
 const BASE_SIZE = 56;
 const MAX_SIZE = 84;
-const MAGNIFY_RADIUS = 140; // px influence range on either side of cursor
+const MAGNIFY_RADIUS = 140;
+
+// Tools that need their own preload.js for IPC access when embedded.
+// Add more here if a tool (e.g. animeeditor) also needs one.
+const PRELOADS = {
+  fileviewer: '../fileviewer/preload.js',
+};
 
 async function loadTools() {
   tools = await window.desktop.listTools();
@@ -53,9 +56,9 @@ async function loadTools() {
 
 function renderDock() {
   dockEl.innerHTML = '';
-  iconEls = tools.map((tool) => {
+  iconEls = tools.map((tool, i) => {
     const el = document.createElement('div');
-    el.className = `dock-icon${tool.running ? ' running' : ''}`;
+    el.className = 'dock-icon';
     el.dataset.id = tool.id;
     el.innerHTML = `
       <span class="tooltip">${tool.label}</span>
@@ -63,30 +66,137 @@ function renderDock() {
       <img class="reflection" src="${tool.icon}" alt="" draggable="false">
       <span class="running-dot"></span>
     `;
-    el.addEventListener('click', () => launchTool(tool.id, el));
+    el.addEventListener('click', () => launchTool(tool));
     dockEl.appendChild(el);
+    setTimeout(() => el.classList.add('appear'), 60 + i * 55);
     return el;
   });
 }
 
-async function launchTool(id, el) {
-  el.classList.add('launching');
-  setTimeout(() => el.classList.remove('launching'), 500);
-  await window.desktop.launchTool(id);
-  await refreshRunningState();
+function dockIconFor(id) {
+  return iconEls.find((el) => el.dataset.id === id);
 }
 
-async function refreshRunningState() {
-  const fresh = await window.desktop.listTools();
-  fresh.forEach((tool, i) => {
-    if (iconEls[i]) {
-      iconEls[i].classList.toggle('running', tool.running);
-    }
+// ---------- Embedded window manager ----------
+const openWindows = {}; // id -> { el, webview }
+let zTop = 1;
+let cascadeOffset = 0;
+
+function launchTool(tool) {
+  const el = dockIconFor(tool.id);
+  if (el) {
+    el.classList.add('launching');
+    setTimeout(() => el.classList.remove('launching'), 700);
+  }
+
+  if (openWindows[tool.id]) {
+    focusWindow(tool.id);
+    return;
+  }
+
+  const win = document.createElement('div');
+  win.className = 'floating-window';
+  const startX = 120 + (cascadeOffset % 6) * 32;
+  const startY = 60 + (cascadeOffset % 6) * 32;
+  cascadeOffset++;
+  win.style.left = `${startX}px`;
+  win.style.top = `${startY}px`;
+  win.style.width = '1000px';
+  win.style.height = '680px';
+
+  win.innerHTML = `
+    <div class="fw-titlebar">
+      <button class="fw-close" title="Close"></button>
+      <span class="fw-title">${tool.label}</span>
+    </div>
+    <div class="fw-body"></div>
+    <div class="fw-resize"></div>
+  `;
+
+  const body = win.querySelector('.fw-body');
+  const webview = document.createElement('webview');
+  webview.setAttribute('src', `../${tool.id}/index.html`);
+  webview.setAttribute('partition', `persist:${tool.id}`);
+  if (PRELOADS[tool.id]) {
+    webview.setAttribute('preload', PRELOADS[tool.id]);
+  }
+  body.appendChild(webview);
+
+  windowsEl.appendChild(win);
+  openWindows[tool.id] = { el: win, webview };
+
+  if (el) el.classList.add('running');
+  focusWindow(tool.id);
+  setupDrag(win, win.querySelector('.fw-titlebar'));
+  setupResize(win, win.querySelector('.fw-resize'));
+
+  win.addEventListener('mousedown', () => focusWindow(tool.id));
+
+  win.querySelector('.fw-close').addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeWindow(tool.id);
   });
-  tools = fresh;
 }
 
-// Classic mac dock magnify: scale icons based on distance from cursor
+function focusWindow(id) {
+  const w = openWindows[id];
+  if (!w) return;
+  zTop += 1;
+  w.el.style.zIndex = zTop;
+}
+
+function closeWindow(id) {
+  const w = openWindows[id];
+  if (!w) return;
+  w.el.remove();
+  delete openWindows[id];
+  const el = dockIconFor(id);
+  if (el) el.classList.remove('running');
+}
+
+function setupDrag(win, handle) {
+  let dragging = false;
+  let startX = 0, startY = 0, origX = 0, origY = 0;
+
+  handle.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.fw-close')) return;
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    origX = win.offsetLeft;
+    origY = win.offsetTop;
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    win.style.left = `${origX + (e.clientX - startX)}px`;
+    win.style.top = `${Math.max(0, origY + (e.clientY - startY))}px`;
+  });
+  document.addEventListener('mouseup', () => { dragging = false; });
+}
+
+function setupResize(win, handle) {
+  let resizing = false;
+  let startX = 0, startY = 0, origW = 0, origH = 0;
+
+  handle.addEventListener('mousedown', (e) => {
+    resizing = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    origW = win.offsetWidth;
+    origH = win.offsetHeight;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!resizing) return;
+    win.style.width = `${Math.max(480, origW + (e.clientX - startX))}px`;
+    win.style.height = `${Math.max(320, origH + (e.clientY - startY))}px`;
+  });
+  document.addEventListener('mouseup', () => { resizing = false; });
+}
+
+// Classic mac dock magnify
 document.getElementById('dock-wrap').addEventListener('mousemove', (e) => {
   iconEls.forEach((el) => {
     const rect = el.getBoundingClientRect();
@@ -98,7 +208,6 @@ document.getElementById('dock-wrap').addEventListener('mousemove', (e) => {
     el.style.height = `${size}px`;
   });
 });
-
 document.getElementById('dock-wrap').addEventListener('mouseleave', () => {
   iconEls.forEach((el) => {
     el.style.width = `${BASE_SIZE}px`;
@@ -106,7 +215,6 @@ document.getElementById('dock-wrap').addEventListener('mouseleave', () => {
   });
 });
 
-// macOS-style menu bar clock, e.g. "Sun 2 Aug  4:07 PM"
 function tickClock() {
   const now = new Date();
   const weekday = now.toLocaleDateString([], { weekday: 'short' });
@@ -117,8 +225,5 @@ function tickClock() {
 }
 setInterval(tickClock, 1000 * 15);
 tickClock();
-
-// Poll running-state periodically so dots update if a tool window is closed manually
-setInterval(refreshRunningState, 2000);
 
 loadTools();
