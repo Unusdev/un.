@@ -68,12 +68,8 @@ function createWindow() {
   mainWindow.loadFile(
     path.join(__dirname, "app", "index.html")
   );
-  mainWindow.webContents.on(
-    "devtools-opened",
-    () => {
-      mainWindow.webContents.closeDevTools();
-    }
-  );
+  mainWindow.webContents.openDevTools();
+  
   mainWindow.once(
     "ready-to-show",
     () => {

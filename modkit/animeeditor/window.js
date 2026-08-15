@@ -1,21 +1,3 @@
-/**
- * modkit/animeeditor/window.js
- *
- * Anime Editor — sprite-sheet / timeline animation tool, converted from
- * the standalone anime-editor app into a modkit tool window.
- *
- * Usage from your main.js:
- *
- *   const { registerAnimeEditor, openAnimeEditor, isAnimeEditorOpen } =
- *     require('./modkit/animeeditor/window');
- *
- *   registerAnimeEditor(ipcMain);
- *
- *   // then add to your desktop tools array:
- *   { id: 'animeeditor', label: 'Anime Editor', icon: '🎞️',
- *     launch: (BW) => openAnimeEditor(BW), isRunning: () => isAnimeEditorOpen() }
- */
-
 const path = require('path');
 const fs = require('fs');
 const { BrowserWindow: DefaultBrowserWindow, dialog } = require('electron');
@@ -31,7 +13,6 @@ const AUDIO_MIME_BY_EXT = {
 };
 
 function registerAnimeEditor(ipcMain) {
-  // Open a sprite sheet image, return its file path + base64 data
   ipcMain.handle('animeeditor:open-sprite', async () => {
     const result = await dialog.showOpenDialog(editorWindow, {
       title: 'Open Sprite Sheet',
@@ -50,7 +31,6 @@ function registerAnimeEditor(ipcMain) {
     }
   });
 
-  // Open an existing anime JSON file
   ipcMain.handle('animeeditor:open-json', async () => {
     const result = await dialog.showOpenDialog(editorWindow, {
       title: 'Open Anime JSON',
@@ -68,7 +48,6 @@ function registerAnimeEditor(ipcMain) {
     }
   });
 
-  // Save anime JSON to disk (Save As dialog)
   ipcMain.handle('animeeditor:save-json', async (event, jsonData, suggestedName) => {
     const result = await dialog.showSaveDialog(editorWindow, {
       title: 'Save Anime JSON',
@@ -84,8 +63,6 @@ function registerAnimeEditor(ipcMain) {
     }
   });
 
-  // Open an audio file (for the sync-reference waveform track), return its
-  // file path + base64 data URL with a correct mime type.
   ipcMain.handle('animeeditor:open-audio', async () => {
     const result = await dialog.showOpenDialog(editorWindow, {
       title: 'Open Audio',

@@ -36,6 +36,16 @@
             <input type="number" id="fixedHeight" min="1" value="164">
           </div>
         </div>
+
+        <label class="checkbox-row" for="showGrid">
+          <input type="checkbox" id="showGrid" checked>
+          <span>Show frame grid guide</span>
+        </label>
+
+        <label class="checkbox-row" for="reserveBase">
+          <input type="checkbox" id="reserveBase" checked>
+          <span>Reserve Default / Headless / Silhouette (first 3 frames)</span>
+        </label>
       </section>
 
       <section class="panel">
@@ -51,8 +61,15 @@
     </aside>
 
     <main id="preview">
-      <div id="canvasWrap">
-        <canvas id="sheetCanvas"></canvas>
+      <div id="previewInner">
+        <div id="canvasWrap">
+          <canvas id="sheetCanvas"></canvas>
+        </div>
+        <p id="previewHint">
+          This is your sheet layout. Boxes show where each frame will land —
+          drop images on the left to fill them in, then drag frames directly on the
+          canvas (or in the list) to swap their positions.
+        </p>
       </div>
     </main>
   </div>

@@ -14,6 +14,7 @@
     --text: #e6e3de;
     --text-dim: #8b8781;
     --accent: #ff7a5c;
+    --color: #000000;
     --accent-soft: rgba(255, 122, 92, 0.14);
     --sprite-color: #5b9dff;
     --audio-color: #e8c15a;
@@ -44,11 +45,26 @@
   #previewWrap { overflow: visible; }
   #previewCanvas { image-rendering: pixelated; border: 1px solid var(--border); background: #1c1a17; display: block; transform-origin: top left; border-radius: 8px; cursor: grab; }
   #previewCanvas.dragging { cursor: grabbing; }
-  #stageControls { margin-top: 14px; display: flex; gap: 10px; align-items: center; background: var(--panel); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--border); }
-  #stageControls input[type=number] { width: 56px; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 5px; border-radius: 6px; }
-  #zoomLabel { font-size: 12px; color: var(--text-dim); width: 42px; text-align: center; }
+  #editingTargetBar {
+    margin-top: 14px; display: flex; gap: 8px; align-items: center;
+    background: var(--panel); padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+    font-size: 11px; color: var(--text-dim);
+  }
+  #selectedFrameLabel { font-weight: 700; color: var(--accent); }
 
-  #sidePanel { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); overflow-y: auto; }
+  #playbackBar {
+    flex-shrink: 0; display: flex; gap: 10px; align-items: center; padding: 10px 16px;
+    background: var(--panel); border-top: 1px solid var(--border);
+  }
+  #playbackBar input[type=number] { width: 56px; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 5px; border-radius: 6px; }
+
+  #sidePanel { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); overflow: hidden; }
+  #sidePanelTabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .panelTab { flex: 1; text-align: center; padding: 11px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); cursor: pointer; border-bottom: 2px solid transparent; }
+  .panelTab:hover { color: var(--text); }
+  .panelTab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .panelTabContent { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+
   .section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
   .section h3 { margin: 0 0 10px 0; font-size: 11px; text-transform: uppercase; color: var(--text-dim); letter-spacing: 0.6px; font-weight: 700; }
   .row { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
@@ -91,7 +107,6 @@
   }
   .sliceModeTab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
-  /* Frame library dock (between the stage/side panel and the timeline) */
   #frameLibraryDock { flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); }
   #frameLibraryHeader { display: flex; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border); }
   #frameLibraryHeader span:first-child { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; color: var(--text-dim); }
@@ -104,6 +119,18 @@
   .libFrame.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
   .libFrameIdx { position: absolute; bottom: 2px; left: 3px; font-size: 9px; color: #fff; background: rgba(0,0,0,0.55); padding: 0 3px; border-radius: 3px; pointer-events: none; }
   .libFrameWarn { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); pointer-events: none; }
+
+  #imageReplacerBox {
+    width: 100%; aspect-ratio: 1 / 1.1; max-height: 180px; border: 2px dashed var(--border); border-radius: 10px;
+    background: #1c1a17; position: relative; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; margin-bottom: 10px;
+  }
+  #imageReplacerBox.dropTarget { border-color: var(--accent); background: var(--accent-soft); }
+  #imageReplacerCanvas { image-rendering: pixelated; max-width: 100%; max-height: 100%; }
+  #imageReplacerHint {
+    position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--text-dim);
+    background: rgba(0,0,0,0.55); padding: 4px; pointer-events: none;
+  }
 
   #timelineDock { height: 240px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); }
   #timelineTop { padding: 8px 16px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--border); }
@@ -126,9 +153,10 @@
   .keyDiamond {
     position: absolute; width: 13px; height: 13px; top: 15.5px;
     transform: translateX(-6.5px) rotate(45deg);
-    border: 1.5px solid #17171a; cursor: pointer; z-index: 2; box-shadow: 0 1px 3px rgba(0,0,0,0.45);
+    border: 1.5px solid #17171a; cursor: grab; z-index: 2; box-shadow: 0 1px 3px rgba(0,0,0,0.45);
     background: var(--sprite-color);
   }
+  .keyDiamond:active { cursor: grabbing; }
   .keyDiamond.selected { background: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft); }
   .marqueeBox { position: absolute; top: 0; bottom: 0; background: rgba(255, 122, 92, 0.15); border: 1px solid var(--accent); pointer-events: none; z-index: 5; }
   .rulerTick { position: absolute; top: 0; font-size: 9px; color: var(--text-dim); border-left: 1px solid var(--border); padding-left: 3px; height: 100%; }
@@ -140,8 +168,6 @@
   }
 
   #statusBar { padding: 6px 16px; font-size: 11.5px; color: var(--text-dim); background: var(--panel); border-top: 1px solid var(--border); flex-shrink: 0; }
-  #shortcutsHint { padding: 6px 16px; font-size: 10.5px; color: var(--text-dim); background: var(--panel-alt); border-top: 1px solid var(--border); flex-shrink: 0; font-family: var(--mono); }
-  #shortcutsHint b { color: var(--text); }
 </style>
 </head>
 <body>
@@ -160,93 +186,93 @@
     <div id="previewWrap">
       <canvas id="previewCanvas" width="164" height="380"></canvas>
     </div>
-    <div id="stageControls">
-      <button id="restartBtn" class="iconbtn" title="Restart (Home)">⏮</button>
-      <button id="playPauseBtn" class="iconbtn" title="Play/Pause (Space)">▶</button>
-      <label style="font-size:12px; color:var(--text-dim);">FPS</label>
-      <input type="number" id="fpsInput" value="24">
-      <span style="width:8px;"></span>
-      <button id="zoomOutBtn" class="iconbtn">－</button>
-      <span id="zoomLabel">100%</span>
-      <button id="zoomInBtn" class="iconbtn">＋</button>
+    <div id="editingTargetBar">
+      Editing: <span id="selectedFrameLabel">none</span>
     </div>
   </div>
 
   <div id="sidePanel">
-    <div class="section">
-      <h3>Sprite Sheet (reference)</h3>
-      <div id="sheetThumbWrap">
-        <div id="sheetOverlayWrap">
-          <canvas id="sheetCanvas" width="400" height="300"></canvas>
-          <canvas id="sliceOverlayCanvas" width="400" height="300"></canvas>
+    <div id="sidePanelTabs">
+      <div class="panelTab active" data-tab="sheet">Sprite Sheet</div>
+      <div class="panelTab" data-tab="spriteEdit">Sprite</div>
+      <div class="panelTab" data-tab="character">Character</div>
+    </div>
+
+    <div class="panelTabContent" data-tab-content="sheet">
+      <div class="section">
+        <h3>Sprite Sheet (reference)</h3>
+        <div id="sheetThumbWrap">
+          <div id="sheetOverlayWrap">
+            <canvas id="sheetCanvas" width="400" height="300"></canvas>
+            <canvas id="sliceOverlayCanvas" width="400" height="300"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>Slice Sprite Sheet</h3>
+        <div id="sliceModeTabs">
+          <div class="sliceModeTab active" data-mode="auto">Automatic</div>
+          <div class="sliceModeTab" data-mode="grid">Grid</div>
+          <div class="sliceModeTab" data-mode="manual">Manual</div>
+        </div>
+
+        <div id="sliceModeAuto" class="sliceModePanel">
+          <div class="row"><label>Tolerance</label><input type="range" id="autoTolerance" min="0" max="128" value="16"><span id="autoToleranceVal" class="rangeVal">16</span></div>
+          <div class="row"><label>Merge Gap</label><input type="range" id="autoMergeGap" min="0" max="40" value="4"><span id="autoMergeGapVal" class="rangeVal">4px</span></div>
+          <div class="btnRow"><button id="autoDetectBtn" class="primary">Detect Frames</button></div>
+          <div id="autoDetectStatus" class="sliceHint">Load a sprite sheet, then detect. Raise Tolerance if faint edges get missed; raise Merge Gap if one character splits into several boxes.</div>
+        </div>
+
+        <div id="sliceModeGrid" class="sliceModePanel" style="display:none;">
+          <div class="row"><label>Frame W</label><input type="number" id="gridFrameW" value="164" min="1"></div>
+          <div class="row"><label>Frame H</label><input type="number" id="gridFrameH" value="223" min="1"></div>
+          <div class="row"><label>Spacing X</label><input type="number" id="gridSpacingX" value="0" min="0"></div>
+          <div class="row"><label>Spacing Y</label><input type="number" id="gridSpacingY" value="0" min="0"></div>
+          <div class="row"><label>Offset X</label><input type="number" id="gridOffsetX" value="0" min="0"></div>
+          <div class="row"><label>Offset Y</label><input type="number" id="gridOffsetY" value="0" min="0"></div>
+          <div id="gridSummary" class="sliceHint">Load a sprite sheet to preview the grid.</div>
+          <div class="btnRow"><button id="gridApplyBtn" class="primary">Apply Grid → Frame Library</button></div>
+        </div>
+
+        <div id="sliceModeManual" class="sliceModePanel" style="display:none;">
+          <div class="row">
+            <label>Box mode</label>
+            <select id="manualBoxMode" class="selectInput">
+              <option value="fixed">Fixed size (Character W/H)</option>
+              <option value="freeform">Freeform (draw your own)</option>
+            </select>
+          </div>
+          <div class="sliceHint">Fixed: click the sheet to drop a frame sized to Character W/H. Freeform: drag a rectangle of any size. Double-click any frame on the sheet to remove it.</div>
+          <div class="btnRow"><button id="manualClearBtn" class="danger">Clear All Frames</button></div>
         </div>
       </div>
     </div>
 
-    <div class="section">
-      <h3>Slice Sprite Sheet</h3>
-      <div id="sliceModeTabs">
-        <div class="sliceModeTab active" data-mode="auto">Automatic</div>
-        <div class="sliceModeTab" data-mode="grid">Grid</div>
-        <div class="sliceModeTab" data-mode="manual">Manual</div>
-      </div>
-
-      <div id="sliceModeAuto" class="sliceModePanel">
-        <div class="row"><label>Tolerance</label><input type="range" id="autoTolerance" min="0" max="128" value="16"><span id="autoToleranceVal" class="rangeVal">16</span></div>
-        <div class="row"><label>Merge Gap</label><input type="range" id="autoMergeGap" min="0" max="40" value="4"><span id="autoMergeGapVal" class="rangeVal">4px</span></div>
-        <div class="btnRow"><button id="autoDetectBtn" class="primary">Detect Frames</button></div>
-        <div id="autoDetectStatus" class="sliceHint">Load a sprite sheet, then detect. Raise Tolerance if faint edges get missed; raise Merge Gap if one character splits into several boxes.</div>
-      </div>
-
-      <div id="sliceModeGrid" class="sliceModePanel" style="display:none;">
-        <div class="row"><label>Frame W</label><input type="number" id="gridFrameW" value="164" min="1"></div>
-        <div class="row"><label>Frame H</label><input type="number" id="gridFrameH" value="223" min="1"></div>
-        <div class="row"><label>Spacing X</label><input type="number" id="gridSpacingX" value="0" min="0"></div>
-        <div class="row"><label>Spacing Y</label><input type="number" id="gridSpacingY" value="0" min="0"></div>
-        <div class="row"><label>Offset X</label><input type="number" id="gridOffsetX" value="0" min="0"></div>
-        <div class="row"><label>Offset Y</label><input type="number" id="gridOffsetY" value="0" min="0"></div>
-        <div id="gridSummary" class="sliceHint">Load a sprite sheet to preview the grid.</div>
-        <div class="btnRow"><button id="gridApplyBtn" class="primary">Apply Grid → Frame Library</button></div>
-      </div>
-
-      <div id="sliceModeManual" class="sliceModePanel" style="display:none;">
-        <div class="row">
-          <label>Box mode</label>
-          <select id="manualBoxMode" class="selectInput">
-            <option value="fixed">Fixed size (Character W/H)</option>
-            <option value="freeform">Freeform (draw your own)</option>
-          </select>
+    <div class="panelTabContent" data-tab-content="spriteEdit" style="display:none;">
+      <div class="section">
+        <h3>Selected Keyframe</h3>
+        <div id="spriteEditEmpty" class="sliceHint">Select a keyframe on the timeline to edit it. Press K to add one at the playhead.</div>
+        <div id="spriteEditFields" style="display:none;">
+          <div id="imageReplacerBox">
+            <canvas id="imageReplacerCanvas" width="164" height="223"></canvas>
+            <div id="imageReplacerHint">Drag a frame from the Frame Library onto here to replace</div>
+          </div>
+          <div class="row"><label>Offset X</label><input type="number" id="propOffsetX" value="0"></div>
+          <div class="row"><label>Offset Y</label><input type="number" id="propOffsetY" value="0"></div>
+          <div class="sliceHint">Editing <span id="spriteEditFrameLabel"></span>. Press Enter to commit offset changes.</div>
         </div>
-        <div class="sliceHint">Fixed: click the sheet to drop a frame sized to Character W/H. Freeform: drag a rectangle of any size. Double-click any frame on the sheet to remove it.</div>
-        <div class="btnRow"><button id="manualClearBtn" class="danger">Clear All Frames</button></div>
       </div>
     </div>
 
-    <div class="section">
-      <h3>Character Settings</h3>
-      <div class="row"><label>Name</label><input type="text" id="animeName" value="Name Here"></div>
-      <div class="row"><label>Width</label><input type="number" id="frameWidth" value="164"></div>
-      <div class="row"><label>Height</label><input type="number" id="frameHeight" value="380"></div>
-      <div class="row"><label>Head Height</label><input type="number" id="headHeight" value="223"></div>
-      <div class="row"><label>Percentage</label><input type="number" step="0.1" id="percentageMax" value="0.2"></div>
-    </div>
-
-    <div class="section">
-      <h3>Keyframe Inspector</h3>
-      <div style="font-size:11px; color:var(--text-dim); margin-bottom:6px;">Selected: <span id="selectedFrameLabel">none</span></div>
-      <div id="clipboardLabel" style="font-size:10.5px; color:var(--text-dim); margin-bottom:10px;">Clipboard: empty</div>
-      <div id="noSelectionHint" style="font-size:11.5px; color:var(--text-dim); font-style:italic; margin-bottom:8px;">Select a keyframe (click, shift-click, or drag-select on the timeline), or press Enter to insert one at the playhead. Drag the character in the preview to move it.</div>
-      <div id="keyframeFields" style="display:none;">
-        <div class="row"><label>Sprite X</label><input type="number" id="propX" value="0"></div>
-        <div class="row"><label>Sprite Y</label><input type="number" id="propY" value="0"></div>
-        <div class="row"><label>Offset X</label><input type="number" id="propP3" value="0"></div>
-        <div class="row"><label>Offset Y</label><input type="number" id="propP4" value="0"></div>
-      </div>
-      <div class="btnRow">
-        <button id="insertKeyBtn" class="primary">Insert / Update (Enter)</button>
-        <button id="copyKeyBtn">Copy (Ctrl+C)</button>
-        <button id="pasteKeyBtn">Paste (Ctrl+V)</button>
-        <button id="deleteFrameBtn" class="danger">Delete (Del)</button>
+    <div class="panelTabContent" data-tab-content="character" style="display:none;">
+      <div class="section">
+        <h3>Character Settings</h3>
+        <div class="row"><label>Name</label><input type="text" id="animeName" value="Name Here"></div>
+        <div class="row"><label>Width</label><input type="number" id="frameWidth" value="164"></div>
+        <div class="row"><label>Height</label><input type="number" id="frameHeight" value="380"></div>
+        <div class="row"><label>Head Height</label><input type="number" id="headHeight" value="223"></div>
+        <div class="row"><label>Percentage</label><input type="number" step="0.1" id="percentageMax" value="0.2"></div>
       </div>
     </div>
   </div>
@@ -263,6 +289,13 @@
   <div id="frameLibraryStrip">
     <div id="frameLibraryEmpty" class="sliceHint" style="padding:10px;">No frames yet — slice the sprite sheet above, then drag a frame onto the Keyframes track below.</div>
   </div>
+</div>
+
+<div id="playbackBar">
+  <button id="restartBtn" class="iconbtn" title="Restart (Home)">⏮</button>
+  <button id="playPauseBtn" class="iconbtn" title="Play/Pause (Space)">▶</button>
+  <label style="font-size:12px; color:var(--text-dim);">FPS</label>
+  <input type="number" id="fpsInput" value="24">
 </div>
 
 <div id="timelineDock">
@@ -298,7 +331,6 @@
 </div>
 
 <div id="statusBar">Ready.</div>
-<div id="shortcutsHint"><b>Space</b> play/pause · <b>←/→</b> step frame (Shift = ×10) · <b>Home</b> restart · <b>Enter</b> insert/update key · <b>Drag</b> on the preview moves the selected keyframe's offset · <b>Drag</b> on the Keyframes lane marquee-selects (Shift = add) · <b>Ctrl+C</b> copy · <b>Ctrl+V</b> paste · <b>Del</b> delete · <b>Ctrl+S</b> save · <b>Ctrl+O</b> open JSON · <b>Drag</b> a library frame onto the Keyframes track · <b>P</b> place selected library frame at playhead · <b>Dbl-click</b> the sheet to delete a frame</div>
 
 <script src="renderer.js"></script>
 </body>

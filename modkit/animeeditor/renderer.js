@@ -1,4 +1,3 @@
-// ================= State =================
 let spriteImg = null;
 let spriteFilePath = null;
 let sourceJsonPath = null;
@@ -12,21 +11,16 @@ let character = {
 };
 
 let totalFrames = 60;
-let pxPerFrame = 12; // dynamic timeline scale (was a fixed PX_PER_FRAME constant)
+let pxPerFrame = 12;
 
-// Single unified keyframe track. Each entry holds sprite-sheet source
-// coordinates AND the on-stage draw offset together: { frame, x, y, offsetX, offsetY }.
-// STEP (cut) interpolation only — value holds constant until the next keyframe.
 let tracks = {
   keyframes: [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0 }]
 };
 
-// Multi-selection: a Set of keyframe indices, plus a "primary" index whose
-// values populate the property fields for editing.
 let selectedIndices = new Set();
 let primaryIndex = -1;
 
-let keyClipboard = null; // array of { frameOffset, x, y, offsetX, offsetY } relative to earliest copied frame
+let keyClipboard = null;
 let playheadFrame = 0;
 let playing = false;
 let rafId = null;
@@ -35,26 +29,20 @@ let playStartFrame = 0;
 let zoomLevel = 1;
 let scrubbing = false;
 
-// Marquee (drag-select box) state on the keyframe lane
-let marquee = null; // { startX, curX, additive }
+let marquee = null;
+let gizmoDrag = null;
 
-// Viewport gizmo (drag the character directly in the preview to move it)
-let gizmoDrag = null; // { startClientX, startClientY, startOffsetX, startOffsetY, scaleX, scaleY }
-
-// Audio (reference track for syncing, not written into the exported JSON)
-let audioEl = null;       // HTMLAudioElement — drives actual playback
-let audioBuffer = null;   // decoded AudioBuffer — used only to draw the waveform
+let audioEl = null;
+let audioBuffer = null;
 let audioCtx = null;
 let audioFilePath = null;
 
-// ---- Sprite-sheet slicing state ----
-let sliceMode = 'auto';       // 'auto' | 'grid' | 'manual'
-let libraryFrames = [];       // { x, y, w, h, source: 'auto' | 'grid' | 'manual' }
+let sliceMode = 'auto';
+let libraryFrames = [];
 let selectedLibraryIndex = -1;
-let manualBoxMode = 'fixed';  // 'fixed' | 'freeform'
-let manualDrag = null;        // { startX, startY, curX, curY } in sheet-pixel space, while dragging a freeform box
+let manualBoxMode = 'fixed';
+let manualDrag = null;
 
-// ================= DOM refs =================
 const sheetCanvas = document.getElementById('sheetCanvas');
 const sheetCtx = sheetCanvas.getContext('2d');
 const sliceOverlayCanvas = document.getElementById('sliceOverlayCanvas');
@@ -70,13 +58,22 @@ const totalFramesInput = document.getElementById('totalFramesInput');
 const timelineZoomInput = document.getElementById('timelineZoomInput');
 const timelineZoomLabel = document.getElementById('timelineZoomLabel');
 
-const propXInput = document.getElementById('propX');
-const propYInput = document.getElementById('propY');
-const propP3Input = document.getElementById('propP3');
-const propP4Input = document.getElementById('propP4');
+const propOffsetXInput = document.getElementById('propOffsetX');
+const propOffsetYInput = document.getElementById('propOffsetY');
 const selectedFrameLabel = document.getElementById('selectedFrameLabel');
-const clipboardLabel = document.getElementById('clipboardLabel');
-const noSelectionHint = document.getElementById('noSelectionHint');
+const spriteEditFrameLabel = document.getElementById('spriteEditFrameLabel');
+const imageReplacerBox = document.getElementById('imageReplacerBox');
+const imageReplacerCanvas = document.getElementById('imageReplacerCanvas');
+
+let editingSpriteX = 0;
+let editingSpriteY = 0;
+let keyframeDrag = null;
+
+let undoStack = [];
+let redoStack = [];
+
+const spriteEditEmpty = document.getElementById('spriteEditEmpty');
+const spriteEditFields = document.getElementById('spriteEditFields');
 
 const laneKeyframes = document.getElementById('laneKeyframes');
 const laneAudio = document.getElementById('laneAudio');
@@ -87,14 +84,12 @@ const previewCanvas = document.getElementById('previewCanvas');
 const previewCtx = previewCanvas.getContext('2d');
 const previewWrap = document.getElementById('previewWrap');
 const fpsInput = document.getElementById('fpsInput');
-const zoomLabel = document.getElementById('zoomLabel');
 const playPauseBtn = document.getElementById('playPauseBtn');
 
 const audioFileLabel = document.getElementById('audioFileLabel');
 const audioVolumeInput = document.getElementById('audioVolume');
 const clearAudioBtn = document.getElementById('clearAudioBtn');
 
-// ================= Helpers =================
 function setStatus(msg) { statusBar.textContent = msg; }
 
 function getFps() {
@@ -115,8 +110,6 @@ function sortKeyframes() {
   tracks.keyframes.sort((a, b) => a.frame - b.frame);
 }
 
-// STEP interpolation: the keyframe holds constant from itself until the
-// next one (a hard cut, never tweened).
 function sampleStep(frame) {
   const keys = tracks.keyframes;
   if (keys.length === 0) return null;
@@ -132,7 +125,6 @@ function resolveFrame(frame) {
   return { x: k.x, y: k.y, offsetX: k.offsetX, offsetY: k.offsetY };
 }
 
-// ================= Sprite sheet (static reference, plus the slicing overlay) =================
 function drawSheet() {
   if (!spriteImg) return;
   sheetCanvas.width = spriteImg.naturalWidth;
@@ -149,8 +141,6 @@ function syncOverlaySize() {
   sliceOverlayCanvas.height = sheetCanvas.height;
 }
 
-// Maps a mouse event to sheet-pixel coordinates regardless of how the
-// sheet/overlay canvases are currently scaled on screen (max-width:100%).
 function sheetClientToImagePixel(e) {
   const rect = sliceOverlayCanvas.getBoundingClientRect();
   const scaleX = sliceOverlayCanvas.width / rect.width;
@@ -161,22 +151,11 @@ function sheetClientToImagePixel(e) {
   };
 }
 
-// Fields only ever appear once something is actually selected (an existing
-// keyframe you clicked, or one you just inserted) — never for an empty
-// timeline just because it happens to be visible.
-function updatePropertyFieldsVisibility() {
-  const hasSelection = primaryIndex >= 0;
-  document.getElementById('keyframeFields').style.display = hasSelection ? '' : 'none';
-  noSelectionHint.style.display = hasSelection ? 'none' : '';
-}
-
-// ================= Timeline rendering =================
 function laneWidth() { return totalFrames * pxPerFrame; }
 
 function renderRuler() {
   timelineRuler.style.width = laneWidth() + 'px';
   timelineRuler.innerHTML = '';
-  // Denser px/frame means we can afford a finer tick step; sparse zoom needs a coarser one.
   let step = 5;
   if (totalFrames > 120) step = 10;
   if (pxPerFrame < 8) step *= 2;
@@ -204,9 +183,6 @@ window.addEventListener('mousemove', (e) => {
 });
 window.addEventListener('mouseup', () => { scrubbing = false; });
 
-// getBoundingClientRect() already accounts for scroll position, so adding
-// scrollLeft again would double-count it and desync the playhead from the
-// actual clicked position once the timeline scrolled.
 function frameFromRulerEvent(e) {
   const rect = timelineRuler.getBoundingClientRect();
   const x = e.clientX - rect.left;
@@ -223,9 +199,28 @@ function renderKeyframeLane() {
     dia.className = 'keyDiamond' + (selectedIndices.has(idx) ? ' selected' : '');
     dia.style.left = (k.frame * pxPerFrame) + 'px';
     dia.title = `frame ${k.frame}`;
-    dia.addEventListener('click', (e) => {
+    dia.dataset.kfIndex = idx;
+    dia.addEventListener('mousedown', (e) => {
       e.stopPropagation();
-      selectKeyframe(idx, e.shiftKey || e.ctrlKey || e.metaKey);
+      const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+      if (additive) {
+        selectKeyframe(idx, true);
+      } else if (!selectedIndices.has(idx)) {
+        selectKeyframe(idx, false);
+      }
+      const dragIndices = [...selectedIndices];
+      const dragKeys = dragIndices.map(i => tracks.keyframes[i]);
+      keyframeDrag = {
+        keys: dragKeys,
+        startIndices: dragIndices,
+        originalFrames: dragKeys.map(k2 => k2.frame),
+        startClientX: e.clientX,
+        deltaFrames: 0,
+        moved: false,
+        clickIdx: idx,
+        additive
+      };
+      e.preventDefault();
     });
     laneKeyframes.appendChild(dia);
   });
@@ -236,6 +231,60 @@ function renderKeyframeLane() {
   ph.style.left = (playheadFrame * pxPerFrame) + 'px';
   laneKeyframes.appendChild(ph);
 }
+
+function previewKeyframeDrag(deltaFrames) {
+  keyframeDrag.deltaFrames = deltaFrames;
+  keyframeDrag.startIndices.forEach((idx, i) => {
+    const origFrame = keyframeDrag.originalFrames[i];
+    const newFrame = Math.max(0, Math.min(totalFrames - 1, origFrame + deltaFrames));
+    const dia = laneKeyframes.querySelector(`.keyDiamond[data-kf-index="${idx}"]`);
+    if (dia) dia.style.left = (newFrame * pxPerFrame) + 'px';
+  });
+}
+
+window.addEventListener('mousemove', (e) => {
+  if (!keyframeDrag) return;
+  const dxPx = e.clientX - keyframeDrag.startClientX;
+  if (Math.abs(dxPx) > 3) keyframeDrag.moved = true;
+  if (!keyframeDrag.moved) return;
+  const deltaFrames = Math.round(dxPx / pxPerFrame);
+  previewKeyframeDrag(deltaFrames);
+});
+
+window.addEventListener('mouseup', () => {
+  if (!keyframeDrag) return;
+  const drag = keyframeDrag;
+  keyframeDrag = null;
+
+  if (!drag.moved) {
+    if (!drag.additive && selectedIndices.size > 1) {
+      selectKeyframe(drag.clickIdx, false);
+    }
+    renderKeyframeLane();
+    return;
+  }
+
+  const deltaFrames = drag.deltaFrames;
+  if (deltaFrames === 0) { renderKeyframeLane(); return; }
+
+  pushUndo();
+  const keys = tracks.keyframes;
+  const newFrames = drag.keys.map((k, i) => Math.max(0, Math.min(totalFrames - 1, drag.originalFrames[i] + deltaFrames)));
+
+  newFrames.forEach(nf => {
+    const collideIdx = keys.findIndex(k => k.frame === nf && !drag.keys.includes(k));
+    if (collideIdx !== -1) keys.splice(collideIdx, 1);
+  });
+
+  drag.keys.forEach((k, i) => { k.frame = newFrames[i]; });
+  sortKeyframes();
+
+  selectedIndices = new Set(drag.keys.map(k => keys.indexOf(k)));
+  primaryIndex = selectedIndices.size ? [...selectedIndices][selectedIndices.size - 1] : -1;
+  refreshSelectionUI();
+  drawPreviewFrame(playheadFrame);
+  setStatus(`Moved ${drag.keys.length} keyframe(s) by ${deltaFrames} frame(s).`);
+});
 
 function ensureAudioPlayhead() {
   if (!document.getElementById('playhead-audio')) {
@@ -257,8 +306,6 @@ function renderTimeline() {
   renderKeyframeLane();
 }
 
-// Cheap update called every frame during play/scrub -- just moves existing
-// playhead markers instead of rebuilding the whole timeline's DOM.
 function updatePlayheadPositions() {
   const left = (playheadFrame * pxPerFrame) + 'px';
   const handle = document.getElementById('rulerPlayheadHandle');
@@ -269,14 +316,12 @@ function updatePlayheadPositions() {
   });
 }
 
-// ================= Dynamic timeline scaling (zoom / stretch) =================
 timelineZoomInput.addEventListener('input', (e) => {
   pxPerFrame = Math.max(2, Number(e.target.value) || 12);
   timelineZoomLabel.textContent = pxPerFrame + 'px';
   renderTimeline();
 });
 
-// Ctrl/Cmd + wheel over the timeline stretches it, same gesture as the preview zoom.
 document.getElementById('timelineWrap').addEventListener('wheel', (e) => {
   if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
@@ -286,7 +331,6 @@ document.getElementById('timelineWrap').addEventListener('wheel', (e) => {
   renderTimeline();
 }, { passive: false });
 
-// ================= Waveform (reference only, no click interaction) =================
 function drawWaveform() {
   const width = Math.max(1, laneWidth());
   const height = 38;
@@ -337,86 +381,196 @@ function drawWaveform() {
   ctx.stroke();
 }
 
-// ================= Keyframe insert / select / delete / copy-paste =================
-function insertOrUpdateKeyAtPlayhead() {
-  const frame = playheadFrame;
-  const keys = tracks.keyframes;
-  let idx = keys.findIndex(k => k.frame === frame);
-
-  if (idx === -1) {
-    // New keyframe: snapshot the value currently held at this point in time
-    // (the step-sampled value from the previous key) so the fields never
-    // start blank/zeroed. Refine the fields, then press Enter again to commit.
-    const held = sampleStep(frame);
-    const entry = {
-      frame,
-      x: held ? held.x : 0,
-      y: held ? held.y : 0,
-      offsetX: held ? held.offsetX : 0,
-      offsetY: held ? held.offsetY : 0
-    };
-    keys.push(entry);
-    sortKeyframes();
-    idx = keys.findIndex(k => k.frame === frame);
-    setStatus(`Inserted keyframe at frame ${frame} (values carried over). Adjust and press Enter to commit.`);
-  } else {
-    // A keyframe already exists here and its fields are showing — commit the
-    // (possibly edited) field values into it.
-    keys[idx] = {
-      frame,
-      x: Number(propXInput.value) || 0,
-      y: Number(propYInput.value) || 0,
-      offsetX: Number(propP3Input.value) || 0,
-      offsetY: Number(propP4Input.value) || 0
-    };
-    setStatus(`Updated keyframe at frame ${frame}.`);
-  }
-  selectKeyframe(idx);
-  drawPreviewFrame(playheadFrame);
+function currentFieldValues() {
+  return {
+    x: editingSpriteX,
+    y: editingSpriteY,
+    offsetX: Number(propOffsetXInput.value) || 0,
+    offsetY: Number(propOffsetYInput.value) || 0
+  };
 }
 
-// additive = true toggles this index in/out of the current multi-selection
-// (shift/ctrl-click); otherwise it becomes the sole selection.
+function renderImageReplacerPreview() {
+  const w = Number(frameWidthInput.value) || 164;
+  const h = Number(headHeightInput.value) || 223;
+  imageReplacerCanvas.width = w;
+  imageReplacerCanvas.height = h;
+  const ctx = imageReplacerCanvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  if (spriteImg) {
+    ctx.drawImage(spriteImg, editingSpriteX, editingSpriteY, w, h, 0, 0, w, h);
+  }
+}
+
+function paintCanvas(r) {
+  const w = Number(frameWidthInput.value) || 164;
+  const headH = Number(headHeightInput.value) || 223;
+  const fullH = Number(frameHeightInput.value) || 380;
+
+  previewCanvas.width = w;
+  previewCanvas.height = fullH;
+  previewCtx.clearRect(0, 0, w, fullH);
+
+  if (spriteImg) {
+    previewCtx.drawImage(spriteImg, r.x, r.y, w, headH, r.offsetX, r.offsetY, w, headH);
+  }
+
+  previewCtx.strokeStyle = 'rgba(255,255,255,0.15)';
+  previewCtx.strokeRect(0, 0, w, headH);
+}
+
+function renderPreview() {
+  paintCanvas(currentFieldValues());
+}
+
+function pushUndo() {
+  undoStack.push(JSON.parse(JSON.stringify(tracks.keyframes)));
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack = [];
+}
+
+function performUndo() {
+  if (undoStack.length === 0) { setStatus('Nothing to undo.'); return; }
+  redoStack.push(JSON.parse(JSON.stringify(tracks.keyframes)));
+  tracks.keyframes = undoStack.pop();
+  clearSelection();
+  drawPreviewFrame(playheadFrame);
+  setStatus('Undid last change.');
+}
+
+function performRedo() {
+  if (redoStack.length === 0) { setStatus('Nothing to redo.'); return; }
+  undoStack.push(JSON.parse(JSON.stringify(tracks.keyframes)));
+  tracks.keyframes = redoStack.pop();
+  clearSelection();
+  drawPreviewFrame(playheadFrame);
+  setStatus('Redid last change.');
+}
+
+function addKeyframeAtPlayhead() {
+  const frame = playheadFrame;
+  const keys = tracks.keyframes;
+  const existingIdx = keys.findIndex(k => k.frame === frame);
+
+  if (existingIdx !== -1) {
+    selectKeyframe(existingIdx);
+    setStatus(`A keyframe already exists at frame ${frame} — selected it.`);
+    return;
+  }
+
+  pushUndo();
+  const held = sampleStep(frame);
+  keys.push({
+    frame,
+    x: held ? held.x : 0,
+    y: held ? held.y : 0,
+    offsetX: held ? held.offsetX : 0,
+    offsetY: held ? held.offsetY : 0
+  });
+  sortKeyframes();
+  const idx = keys.findIndex(k => k.frame === frame);
+  selectKeyframe(idx);
+  setStatus(`Added keyframe at frame ${frame}.`);
+}
+
+function commitKeyframeEdit() {
+  if (primaryIndex < 0 || !tracks.keyframes[primaryIndex]) {
+    setStatus('No keyframe selected — press K to add one at the playhead.');
+    return;
+  }
+  const k = tracks.keyframes[primaryIndex];
+  const offsetX = Number(propOffsetXInput.value) || 0;
+  const offsetY = Number(propOffsetYInput.value) || 0;
+  if (k.offsetX === offsetX && k.offsetY === offsetY && k.x === editingSpriteX && k.y === editingSpriteY) {
+    setStatus(`No changes to commit for frame ${k.frame}.`);
+    return;
+  }
+  pushUndo();
+  k.x = editingSpriteX;
+  k.y = editingSpriteY;
+  k.offsetX = offsetX;
+  k.offsetY = offsetY;
+  setStatus(`Updated keyframe at frame ${k.frame}.`);
+  renderKeyframeLane();
+  renderPreview();
+}
+
+function switchPanelTab(name) {
+  document.querySelectorAll('.panelTab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panelTabContent').forEach(c => {
+    c.style.display = (c.dataset.tabContent === name) ? '' : 'none';
+  });
+}
+
 function selectKeyframe(idx, additive = false) {
   if (additive) {
     if (selectedIndices.has(idx)) selectedIndices.delete(idx);
     else selectedIndices.add(idx);
+    primaryIndex = selectedIndices.has(idx) ? idx : ([...selectedIndices].pop() ?? -1);
   } else {
     selectedIndices = new Set([idx]);
+    primaryIndex = idx;
   }
-  primaryIndex = selectedIndices.has(idx) ? idx : ([...selectedIndices].pop() ?? -1);
+  refreshSelectionUI();
+}
+
+function clearSelection() {
+  selectedIndices = new Set();
+  primaryIndex = -1;
   refreshSelectionUI();
 }
 
 function refreshSelectionUI() {
   if (primaryIndex >= 0 && tracks.keyframes[primaryIndex]) {
     const k = tracks.keyframes[primaryIndex];
-    selectedFrameLabel.textContent = selectedIndices.size > 1
+    editingSpriteX = k.x;
+    editingSpriteY = k.y;
+    propOffsetXInput.value = k.offsetX;
+    propOffsetYInput.value = k.offsetY;
+    const label = selectedIndices.size > 1
       ? `${selectedIndices.size} keyframes selected (editing frame ${k.frame})`
       : `keyframe @ frame ${k.frame}`;
-    propXInput.value = k.x;
-    propYInput.value = k.y;
-    propP3Input.value = k.offsetX;
-    propP4Input.value = k.offsetY;
+    selectedFrameLabel.textContent = label;
+    spriteEditFrameLabel.textContent = label;
+    spriteEditEmpty.style.display = 'none';
+    spriteEditFields.style.display = '';
+    renderKeyframeLane();
+    renderPreview();
+    renderImageReplacerPreview();
+    switchPanelTab('spriteEdit');
   } else {
     selectedFrameLabel.textContent = 'none';
+    spriteEditEmpty.style.display = '';
+    spriteEditFields.style.display = 'none';
+    renderKeyframeLane();
+    drawPreviewFrame(playheadFrame);
   }
-  updatePropertyFieldsVisibility();
-  renderTimeline();
 }
+
+[propOffsetXInput, propOffsetYInput].forEach(inp => {
+  inp.addEventListener('input', () => renderPreview());
+});
 
 function deleteSelectedKeys() {
   if (selectedIndices.size === 0) { setStatus('No keyframe selected.'); return; }
+  pushUndo();
   const keys = tracks.keyframes;
-  if (keys.length - selectedIndices.size < 1) { setStatus('At least one keyframe must remain.'); return; }
   const count = selectedIndices.size;
-  const sortedDesc = [...selectedIndices].sort((a, b) => b - a);
-  sortedDesc.forEach(i => keys.splice(i, 1));
+  const remaining = keys.length - count;
+
+  if (remaining < 1) {
+    tracks.keyframes = [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0 }];
+  } else {
+    const sortedDesc = [...selectedIndices].sort((a, b) => b - a);
+    sortedDesc.forEach(i => keys.splice(i, 1));
+  }
   selectedIndices = new Set();
   primaryIndex = -1;
   refreshSelectionUI();
   drawPreviewFrame(playheadFrame);
-  setStatus(`Deleted ${count} keyframe(s).`);
+  setStatus(remaining < 1
+    ? 'Deleted all keyframes — reset to a single default keyframe at frame 0.'
+    : `Deleted ${count} keyframe(s).`);
 }
 
 function copySelectedKeys() {
@@ -426,12 +580,12 @@ function copySelectedKeys() {
   keyClipboard = keys.map(k => ({
     frameOffset: k.frame - baseFrame, x: k.x, y: k.y, offsetX: k.offsetX, offsetY: k.offsetY
   }));
-  clipboardLabel.textContent = `Clipboard: ${keyClipboard.length} keyframe(s) (from frame ${baseFrame})`;
   setStatus(`Copied ${keyClipboard.length} keyframe(s). Move the playhead and press Ctrl+V to paste.`);
 }
 
 function pasteKeysAtPlayhead() {
   if (!keyClipboard || keyClipboard.length === 0) { setStatus('Clipboard is empty — copy keyframe(s) first (Ctrl+C).'); return; }
+  pushUndo();
   const keys = tracks.keyframes;
   const pastedFrames = new Set();
 
@@ -452,19 +606,13 @@ function pasteKeysAtPlayhead() {
   setStatus(`Pasted ${keyClipboard.length} keyframe(s) at frame ${playheadFrame}.`);
 }
 
-document.getElementById('insertKeyBtn').addEventListener('click', insertOrUpdateKeyAtPlayhead);
-document.getElementById('deleteFrameBtn').addEventListener('click', deleteSelectedKeys);
-document.getElementById('copyKeyBtn').addEventListener('click', copySelectedKeys);
-document.getElementById('pasteKeyBtn').addEventListener('click', pasteKeysAtPlayhead);
-
 totalFramesInput.addEventListener('change', () => {
   totalFrames = Math.max(1, Number(totalFramesInput.value) || 60);
   renderTimeline();
 });
 
-// ================= Timeline Dope Sheet marquee (multi-keyframe drag-select) =================
 laneKeyframes.addEventListener('mousedown', (e) => {
-  if (e.target.classList.contains('keyDiamond')) return; // diamonds handle their own click
+  if (e.target.classList.contains('keyDiamond')) return;
   const rect = laneKeyframes.getBoundingClientRect();
   const startX = e.clientX - rect.left;
   marquee = { startX, curX: startX, additive: e.shiftKey || e.ctrlKey || e.metaKey };
@@ -490,7 +638,6 @@ window.addEventListener('mouseup', () => {
   marquee = null;
 
   if (!dragged) {
-    // treat as an empty-space click: clear selection unless it was additive
     if (!additive) { selectedIndices = new Set(); primaryIndex = -1; refreshSelectionUI(); }
     return;
   }
@@ -520,19 +667,9 @@ function renderMarqueeBox() {
   box.style.width = w + 'px';
 }
 
-// ================= Zoom controls (preview stage) =================
 function applyZoom() {
   previewCanvas.style.transform = `scale(${zoomLevel})`;
-  zoomLabel.textContent = Math.round(zoomLevel * 100) + '%';
 }
-document.getElementById('zoomInBtn').addEventListener('click', () => {
-  zoomLevel = Math.min(6, zoomLevel + 0.25);
-  applyZoom();
-});
-document.getElementById('zoomOutBtn').addEventListener('click', () => {
-  zoomLevel = Math.max(0.25, zoomLevel - 0.25);
-  applyZoom();
-});
 previewWrap.addEventListener('wheel', (e) => {
   if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
@@ -540,10 +677,6 @@ previewWrap.addEventListener('wheel', (e) => {
   applyZoom();
 }, { passive: false });
 
-// ================= Viewport Direct Manipulation (canvas gizmo) =================
-// Click-and-drag the rendered sprite directly in the preview to move its
-// offsetX/offsetY in real time. Writes into the keyframe at the current
-// playhead (creating one there, carrying over its sprite x/y, if needed).
 function previewToCanvasPixel(e) {
   const rect = previewCanvas.getBoundingClientRect();
   const scaleX = previewCanvas.width / rect.width;
@@ -556,10 +689,10 @@ function previewToCanvasPixel(e) {
 }
 
 previewCanvas.addEventListener('mousedown', (e) => {
-  if (!spriteImg) return;
+  if (!spriteImg || primaryIndex < 0 || !tracks.keyframes[primaryIndex]) return;
   const w = Number(frameWidthInput.value) || 164;
   const headH = Number(headHeightInput.value) || 223;
-  const r = resolveFrame(playheadFrame);
+  const r = currentFieldValues();
   const p = previewToCanvasPixel(e);
 
   if (p.x < r.offsetX || p.x > r.offsetX + w || p.y < r.offsetY || p.y > r.offsetY + headH) return;
@@ -570,7 +703,8 @@ previewCanvas.addEventListener('mousedown', (e) => {
     startOffsetX: r.offsetX,
     startOffsetY: r.offsetY,
     scaleX: p.scaleX,
-    scaleY: p.scaleY
+    scaleY: p.scaleY,
+    pushedUndo: false
   };
   previewCanvas.classList.add('dragging');
   e.preventDefault();
@@ -582,6 +716,10 @@ window.addEventListener('mousemove', (e) => {
   const dy = (e.clientY - gizmoDrag.startClientY) * gizmoDrag.scaleY;
   const newOffsetX = Math.round(gizmoDrag.startOffsetX + dx);
   const newOffsetY = Math.round(gizmoDrag.startOffsetY + dy);
+  if (!gizmoDrag.pushedUndo && (newOffsetX !== gizmoDrag.startOffsetX || newOffsetY !== gizmoDrag.startOffsetY)) {
+    pushUndo();
+    gizmoDrag.pushedUndo = true;
+  }
   applyGizmoOffset(newOffsetX, newOffsetY);
 });
 
@@ -593,55 +731,27 @@ window.addEventListener('mouseup', () => {
 });
 
 function applyGizmoOffset(offsetX, offsetY) {
-  const frame = playheadFrame;
-  const keys = tracks.keyframes;
-  let idx = keys.findIndex(k => k.frame === frame);
-
-  if (idx === -1) {
-    const held = sampleStep(frame) || { x: 0, y: 0, offsetX: 0, offsetY: 0 };
-    keys.push({ frame, x: held.x, y: held.y, offsetX, offsetY });
-    sortKeyframes();
-    idx = keys.findIndex(k => k.frame === frame);
-  } else {
-    keys[idx] = { ...keys[idx], offsetX, offsetY };
-  }
-  selectKeyframe(idx);
-  drawPreviewFrame(frame);
+  const k = tracks.keyframes[primaryIndex];
+  if (!k) return;
+  k.offsetX = offsetX;
+  k.offsetY = offsetY;
+  propOffsetXInput.value = offsetX;
+  propOffsetYInput.value = offsetY;
+  renderPreview();
 }
 
-// ================= Playhead scrubbing / playback =================
-// Playback is driven by requestAnimationFrame against a real wall-clock
-// baseline (not setInterval, which drifts). When audio is loaded, the frame
-// is derived directly from audioEl.currentTime so the animation can never
-// slip out of sync with the sound; if the audio ends early or isn't loaded,
-// playback falls back to the same wall-clock baseline seamlessly.
 function seekTo(frame) {
   stopPlaying();
   playheadFrame = Math.max(0, Math.min(totalFrames - 1, frame));
   if (audioEl) audioEl.currentTime = playheadFrame / getFps();
   drawPreviewFrame(playheadFrame);
+  renderKeyframeLane();
 }
 
 function drawPreviewFrame(frame) {
-  const w = Number(frameWidthInput.value) || 164;
-  const headH = Number(headHeightInput.value) || 223;
-  const fullH = Number(frameHeightInput.value) || 380;
-  const r = resolveFrame(frame);
-
-  previewCanvas.width = w;
-  previewCanvas.height = fullH;
-  previewCtx.clearRect(0, 0, w, fullH);
-
-  if (spriteImg) {
-    const drawX = 0 + r.offsetX;
-    const drawY = 0 + r.offsetY;
-    previewCtx.drawImage(spriteImg, r.x, r.y, w, headH, drawX, drawY, w, headH);
-  }
-
-  previewCtx.strokeStyle = 'rgba(255,255,255,0.15)';
-  previewCtx.strokeRect(0, 0, w, headH);
-
   playheadFrame = frame;
+  const r = resolveFrame(frame);
+  paintCanvas(r);
   updatePlayheadPositions();
 }
 
@@ -652,7 +762,7 @@ function startPlaying() {
 
   if (audioEl) {
     audioEl.currentTime = playheadFrame / getFps();
-    audioEl.play().catch(() => { /* ignored: playback still works without audio */ });
+    audioEl.play().catch(() => {});
   }
   playStartPerf = performance.now();
   playStartFrame = playheadFrame;
@@ -692,7 +802,6 @@ playPauseBtn.addEventListener('click', () => {
   if (playing) stopPlaying(); else startPlaying();
 });
 
-// ================= Audio (sync reference track) =================
 function drawWaveformSafely() {
   try { drawWaveform(); } catch (e) { setStatus('Could not draw waveform: ' + e.message); }
 }
@@ -747,11 +856,6 @@ audioVolumeInput.addEventListener('input', (e) => {
 
 fpsInput.addEventListener('input', () => { drawWaveformSafely(); });
 
-// ================================================================
-// ================= Sprite-sheet slicing =========================
-// ================================================================
-
-// ---- Mode tabs ----
 document.querySelectorAll('.sliceModeTab').forEach(tab => {
   tab.addEventListener('click', () => setSliceMode(tab.dataset.mode));
 });
@@ -765,8 +869,6 @@ function setSliceMode(mode) {
   drawSliceOverlay();
 }
 
-// ---- Overlay drawing: library frames (colour-coded by source), the live
-// grid preview, and the in-progress freeform drag box ----
 function drawSliceOverlay() {
   sliceOverlayCtx.clearRect(0, 0, sliceOverlayCanvas.width, sliceOverlayCanvas.height);
   if (!spriteImg) return;
@@ -799,7 +901,6 @@ function drawSliceOverlay() {
   }
 }
 
-// ---- Frame Library (shared by all three slicing modes) ----
 function setLibraryFrames(frames) {
   libraryFrames = frames.map(f => ({ x: f.x, y: f.y, w: f.w, h: f.h, source: f.source }));
   selectedLibraryIndex = -1;
@@ -898,12 +999,10 @@ document.getElementById('clearLibraryBtn').addEventListener('click', () => {
   setStatus('Frame library cleared.');
 });
 
-// Writes a library frame's (x, y) into the unified keyframe track at the
-// given frame, carrying over whatever offset is already active there —
-// exactly like typing coordinates into the Sprite X/Y fields would.
 function placeLibraryFrameAtFrame(libIdx, targetFrame) {
   const f = libraryFrames[libIdx];
   if (!f) return;
+  pushUndo();
   const frame = Math.max(0, Math.min(totalFrames - 1, targetFrame));
   const keys = tracks.keyframes;
   let idx = keys.findIndex(k => k.frame === frame);
@@ -916,17 +1015,52 @@ function placeLibraryFrameAtFrame(libIdx, targetFrame) {
   } else {
     keys[idx] = { ...keys[idx], x: f.x, y: f.y };
   }
-  selectKeyframe(idx);
-  if (frame === playheadFrame) drawPreviewFrame(playheadFrame);
+  selectedIndices = new Set([idx]);
+  primaryIndex = idx;
+  refreshSelectionUI();
   setStatus(`Placed library frame #${libIdx} onto the timeline at frame ${frame}.`);
+}
+
+function placeLibraryFrameOnActive(libIdx) {
+  const f = libraryFrames[libIdx];
+  if (!f) return;
+
+  if (primaryIndex >= 0 && tracks.keyframes[primaryIndex]) {
+    pushUndo();
+    const k = tracks.keyframes[primaryIndex];
+    k.x = f.x;
+    k.y = f.y;
+    editingSpriteX = f.x;
+    editingSpriteY = f.y;
+    renderKeyframeLane();
+    renderPreview();
+    renderImageReplacerPreview();
+    setStatus(`Placed library frame #${libIdx} onto the selected keyframe (frame ${k.frame}).`);
+    return;
+  }
+
+  placeLibraryFrameAtFrame(libIdx, playheadFrame);
 }
 
 document.getElementById('placeAtPlayheadBtn').addEventListener('click', () => {
   if (selectedLibraryIndex < 0) return;
-  placeLibraryFrameAtFrame(selectedLibraryIndex, playheadFrame);
+  placeLibraryFrameOnActive(selectedLibraryIndex);
 });
 
-// Drag a library frame onto the Keyframes lane to place it at the dropped frame.
+imageReplacerBox.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  imageReplacerBox.classList.add('dropTarget');
+});
+imageReplacerBox.addEventListener('dragleave', () => imageReplacerBox.classList.remove('dropTarget'));
+imageReplacerBox.addEventListener('drop', (e) => {
+  e.preventDefault();
+  imageReplacerBox.classList.remove('dropTarget');
+  const libIdx = Number(e.dataTransfer.getData('text/plain'));
+  if (Number.isNaN(libIdx)) return;
+  placeLibraryFrameOnActive(libIdx);
+});
+
 laneKeyframes.addEventListener('dragover', (e) => {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
@@ -941,11 +1075,9 @@ laneKeyframes.addEventListener('drop', (e) => {
   placeLibraryFrameAtFrame(libIdx, frameFromRulerEvent(e));
 });
 
-// Keep the size-mismatch warning badges accurate as Character W/H change.
-frameWidthInput.addEventListener('input', renderFrameLibrary);
-headHeightInput.addEventListener('input', renderFrameLibrary);
+frameWidthInput.addEventListener('input', () => { renderFrameLibrary(); renderImageReplacerPreview(); });
+headHeightInput.addEventListener('input', () => { renderFrameLibrary(); renderImageReplacerPreview(); });
 
-// ---- Grid slicing ----
 function computeGridFrames() {
   if (!spriteImg) return Object.assign([], { _cols: 0, _rows: 0 });
   const fw = Math.max(1, Number(document.getElementById('gridFrameW').value) || 1);
@@ -993,7 +1125,6 @@ document.getElementById('gridApplyBtn').addEventListener('click', () => {
   setStatus(`Grid applied: ${frames.length} frame(s) (${frames._cols}×${frames._rows}) added to the library.`);
 });
 
-// ---- Automatic slicing (connected-component detection) ----
 document.getElementById('autoTolerance').addEventListener('input', (e) => {
   document.getElementById('autoToleranceVal').textContent = e.target.value;
 });
@@ -1007,7 +1138,6 @@ document.getElementById('autoDetectBtn').addEventListener('click', () => {
   statusEl.textContent = 'Detecting…';
   setStatus('Detecting frames — this can take a moment on large sheets…');
 
-  // Yield two frames so "Detecting…" actually paints before the (synchronous) pixel scan.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     try {
       const tolerance = Number(document.getElementById('autoTolerance').value);
@@ -1038,11 +1168,6 @@ document.getElementById('autoDetectBtn').addEventListener('click', () => {
   }));
 });
 
-// Reads the sheet's pixels once, flood-fills every non-background blob into a
-// bounding box, then merges boxes that sit within `mergeGap` px of each other
-// (so a character whose arm/sound-wave is drawn as a separate blob still
-// becomes one frame). Background is detected from the alpha channel if the
-// sheet has any transparency, otherwise from color-distance to the corner pixel.
 function detectFramesFromImage(img, tolerance, mergeGap) {
   const w = img.naturalWidth, h = img.naturalHeight;
   const off = document.createElement('canvas');
@@ -1052,7 +1177,7 @@ function detectFramesFromImage(img, tolerance, mergeGap) {
   const data = octx.getImageData(0, 0, w, h).data;
 
   let hasAlpha = false;
-  for (let i = 3; i < data.length; i += 4 * 977) { // prime stride spreads the sample out
+  for (let i = 3; i < data.length; i += 4 * 977) {
     if (data[i] < 250) { hasAlpha = true; break; }
   }
   const bgR = data[0], bgG = data[1], bgB = data[2];
@@ -1125,8 +1250,6 @@ function mergeCloseBoxes(boxes, gap) {
   return boxes;
 }
 
-// Clusters boxes into rows by vertical center proximity, then reads left-to-right
-// within each row, top row first — the natural order for a character sprite sheet.
 function sortReadingOrder(boxes) {
   const byY = [...boxes].sort((a, b) => a.y - b.y);
   const rows = [];
@@ -1142,7 +1265,6 @@ function sortReadingOrder(boxes) {
   return result;
 }
 
-// ---- Manual slicing ----
 document.getElementById('manualBoxMode').addEventListener('change', (e) => {
   manualBoxMode = e.target.value;
 });
@@ -1201,10 +1323,11 @@ sliceOverlayCanvas.addEventListener('dblclick', (e) => {
   }
 });
 
-// ================= Keyboard shortcuts (Adobe Animate / Godot style) =================
+const propFieldEls = [propOffsetXInput, propOffsetYInput];
+
 document.addEventListener('keydown', (e) => {
-  // don't hijack typing in an input field
   const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+  const typingInPropField = document.activeElement && propFieldEls.includes(document.activeElement);
 
   if (e.code === 'Space' && !typing) {
     e.preventDefault();
@@ -1218,12 +1341,27 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'Home' && !typing) {
     e.preventDefault();
     seekTo(0);
-  } else if (e.key === 'Enter' && !typing) {
+  } else if ((e.key === 'k' || e.key === 'K') && !typing) {
     e.preventDefault();
-    insertOrUpdateKeyAtPlayhead();
+    addKeyframeAtPlayhead();
+  } else if (e.key === 'Enter' && (!typing || typingInPropField)) {
+    e.preventDefault();
+    commitKeyframeEdit();
+  } else if (e.key === 'Escape' && !typing) {
+    e.preventDefault();
+    clearSelection();
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing) {
     e.preventDefault();
     deleteSelectedKeys();
+  } else if (e.ctrlKey && (e.key === 'z' || e.key === 'Z') && e.shiftKey && !typing) {
+    e.preventDefault();
+    performRedo();
+  } else if (e.ctrlKey && (e.key === 'z' || e.key === 'Z') && !typing) {
+    e.preventDefault();
+    performUndo();
+  } else if (e.ctrlKey && (e.key === 'y' || e.key === 'Y') && !typing) {
+    e.preventDefault();
+    performRedo();
   } else if (e.ctrlKey && (e.key === 'a' || e.key === 'A') && !typing) {
     e.preventDefault();
     selectedIndices = new Set(tracks.keyframes.map((_, i) => i));
@@ -1231,7 +1369,7 @@ document.addEventListener('keydown', (e) => {
     refreshSelectionUI();
   } else if ((e.key === 'p' || e.key === 'P') && !typing) {
     e.preventDefault();
-    if (selectedLibraryIndex >= 0) placeLibraryFrameAtFrame(selectedLibraryIndex, playheadFrame);
+    if (selectedLibraryIndex >= 0) placeLibraryFrameOnActive(selectedLibraryIndex);
   } else if (e.ctrlKey && (e.key === 'c' || e.key === 'C') && !typing) {
     e.preventDefault();
     copySelectedKeys();
@@ -1247,7 +1385,10 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// ================= File operations =================
+document.querySelectorAll('.panelTab').forEach(tab => {
+  tab.addEventListener('click', () => switchPanelTab(tab.dataset.tab));
+});
+
 document.getElementById('openSpriteBtn').addEventListener('click', async () => {
   const result = await window.electronAPI.openSprite();
   if (!result) return;
@@ -1256,7 +1397,8 @@ document.getElementById('openSpriteBtn').addEventListener('click', async () => {
   spriteImg = new Image();
   spriteImg.onload = () => {
     drawSheet();
-    renderFrameLibrary(); // repaint thumbnails / warnings against the new image
+    renderFrameLibrary();
+    renderImageReplacerPreview();
     setStatus(`Sprite sheet loaded: ${spriteFilePath} (${spriteImg.naturalWidth}x${spriteImg.naturalHeight})`);
     drawPreviewFrame(playheadFrame);
   };
@@ -1264,9 +1406,6 @@ document.getElementById('openSpriteBtn').addEventListener('click', async () => {
   spriteImg.src = result.base64;
 });
 
-// Compress an existing per-frame arrayFrame JSON into keyframes: keep a keyframe
-// only where the value actually changes from the previous frame. Malformed
-// entries fall back to the previous known value instead of throwing.
 function importFromArrayFrame(arrayFrame) {
   const keyframes = [];
   let prevX = 0, prevY = 0, prevOX = 0, prevOY = 0;
@@ -1278,9 +1417,7 @@ function importFromArrayFrame(arrayFrame) {
       const parts = String(entry.prop).split(',').map(Number);
       if (parts.length < 4 || parts.some(n => Number.isNaN(n))) throw new Error('bad prop');
       [x, y, p3, p4] = parts;
-    } catch (e) {
-      // keep previous values on malformed frame data
-    }
+    } catch (e) {}
     if (first || x !== prevX || y !== prevY || p3 !== prevOX || p4 !== prevOY) {
       keyframes.push({ frame: i, x, y, offsetX: p3, offsetY: p4 });
     }
@@ -1323,11 +1460,14 @@ document.getElementById('openJsonBtn').addEventListener('click', async () => {
     selectedIndices = new Set();
     primaryIndex = -1;
     keyClipboard = null;
-    clipboardLabel.textContent = 'Clipboard: empty';
+    undoStack = [];
+    redoStack = [];
     playheadFrame = 0;
-    updatePropertyFieldsVisibility();
+    spriteEditEmpty.style.display = '';
+    spriteEditFields.style.display = 'none';
+    selectedFrameLabel.textContent = 'none';
     renderTimeline();
-    renderFrameLibrary(); // refresh size-mismatch badges against the loaded character size
+    renderFrameLibrary();
     drawPreviewFrame(0);
     setStatus(`Loaded JSON: ${sourceJsonPath} -- compressed ${arrayFrame.length} frames into ` +
       `${tracks.keyframes.length} keyframe(s).`);
@@ -1336,8 +1476,6 @@ document.getElementById('openJsonBtn').addEventListener('click', async () => {
   }
 });
 
-// Bake: walk every frame 0..totalFrames-1, resolve its value from the keyframe
-// track, and produce the flat arrayFrame the real engine expects.
 function bakeArrayFrame() {
   const arrayFrame = [];
   for (let f = 0; f < totalFrames; f++) {
@@ -1374,7 +1512,8 @@ document.getElementById('newBtn').addEventListener('click', () => {
   selectedIndices = new Set();
   primaryIndex = -1;
   keyClipboard = null;
-  clipboardLabel.textContent = 'Clipboard: empty';
+  undoStack = [];
+  redoStack = [];
   playheadFrame = 0;
   setLibraryFrames([]);
 
@@ -1385,15 +1524,15 @@ document.getElementById('newBtn').addEventListener('click', () => {
   percentageMaxInput.value = character.percentageMax;
   totalFramesInput.value = totalFrames;
 
-  updatePropertyFieldsVisibility();
+  spriteEditEmpty.style.display = '';
+  spriteEditFields.style.display = 'none';
+  selectedFrameLabel.textContent = 'none';
   renderTimeline();
   drawPreviewFrame(0);
   setStatus('New character started. Open a sprite sheet to begin.');
 });
 
-// initial paint
 setSliceMode('auto');
-updatePropertyFieldsVisibility();
 ensureAudioPlayhead();
 applyZoom();
 renderTimeline();

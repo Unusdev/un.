@@ -26,13 +26,38 @@ const frameSizeMode = _('#frameSizeMode');
 const fixedSizeRow = _('#fixedSizeRow');
 const fixedWidthInput = _('#fixedWidth');
 const fixedHeightInput = _('#fixedHeight');
+const showGridInput = _('#showGrid');
+const reserveBaseInput = _('#reserveBase');
 const sheetNameInput = _('#sheetName');
 const dropzone = _('#dropzone');
 const fileInput = _('#fileInput');
 const frameListEl = _('#frameList');
+const previewHint = _('#previewHint');
 const canvas = _('#sheetCanvas');
 const ctx = canvas.getContext('2d');
 const exportBtn = _('#exportBtn');
+
+// Default cell size used only to draw the guide grid before any
+// images have been added, so the canvas isn't just an empty box.
+const PLACEHOLDER_CELL = 120;
+// How many empty guide rows to show past the last real frame,
+// so there's always a bit of "here's where the next one goes" visible.
+const GUIDE_LOOKAHEAD_ROWS = 1;
+
+// The first 3 frames of an Incredibox polo sheet are always these
+// fixed roles (matching the Polo Template Generator convention),
+// everything after that is numbered heads.
+const BASE_ROLES = [
+  { label: 'Default', rgb: '255,106,95' },
+  { label: 'Headless', rgb: '59,167,143' },
+  { label: 'Silhouette', rgb: '77,171,247' },
+];
+
+function getCellRole(i) {
+  if (reserveBaseInput.checked && i < 3) return BASE_ROLES[i];
+  const headNum = reserveBaseInput.checked ? i - 2 : i + 1;
+  return { label: reserveBaseInput.checked ? `Head ${headNum}` : String(i + 1), rgb: null };
+}
 
 function download(filename, dataUri) {
   var pom = document.createElement('a');
@@ -79,11 +104,15 @@ function addFiles(fileList) {
 function renderFrameList() {
   frameListEl.innerHTML = '';
   frames.forEach((f, i) => {
+    const role = getCellRole(i);
+    const badgeText = role.rgb ? role.label[0] : role.label;
+    const badgeStyle = role.rgb ? ` style="background:rgb(${role.rgb});color:#fff;"` : '';
     const el = document.createElement('div');
     el.className = 'frame-item';
     el.draggable = true;
     el.dataset.index = i;
     el.innerHTML = `
+      <span class="index-badge" title="${role.label}"${badgeStyle}>${badgeText}</span>
       <img class="thumb" src="${f.dataUrl}" alt="">
       <span class="fname">${f.name}</span>
       <button class="remove-btn" data-index="${i}">&times;</button>
@@ -131,9 +160,13 @@ frameSizeMode.addEventListener('change', () => {
   fixedSizeRow.classList.toggle('hidden', frameSizeMode.value !== 'fixed');
   drawSheet();
 });
-[columnsInput, paddingInput, fixedWidthInput, fixedHeightInput].forEach((el) =>
+[columnsInput, paddingInput, fixedWidthInput, fixedHeightInput, showGridInput].forEach((el) =>
   el.addEventListener('input', drawSheet)
 );
+reserveBaseInput.addEventListener('input', () => {
+  renderFrameList();
+  drawSheet();
+});
 
 // ---------- Sheet rendering ----------
 let lastLayout = null;
@@ -145,30 +178,146 @@ function computeLayout() {
   if (frameSizeMode.value === 'fixed') {
     cellW = Math.max(1, parseInt(fixedWidthInput.value) || 1);
     cellH = Math.max(1, parseInt(fixedHeightInput.value) || 1);
-  } else {
+  } else if (frames.length) {
     cellW = frames.reduce((m, f) => Math.max(m, f.img.naturalWidth), 1);
     cellH = frames.reduce((m, f) => Math.max(m, f.img.naturalHeight), 1);
+  } else {
+    // No frames yet — fall back to a sensible default so the guide
+    // grid has something reasonable to show instead of a 1x1 box.
+    cellW = PLACEHOLDER_CELL;
+    cellH = PLACEHOLDER_CELL;
   }
-  const rows = Math.max(1, Math.ceil(frames.length / columns));
+
+  const rowsForFrames = frames.length ? Math.ceil(frames.length / columns) : 0;
+  // Always show at least one extra guide row past the real content,
+  // so the layout reads as "here's the sheet" rather than a hard edge.
+  const rows = Math.max(1, rowsForFrames + GUIDE_LOOKAHEAD_ROWS);
+
   const canvasWidth = columns * cellW + padding * (columns + 1);
   const canvasHeight = rows * cellH + padding * (rows + 1);
   return { columns, padding, cellW, cellH, rows, canvasWidth, canvasHeight };
 }
 
-function drawSheet() {
-  if (!frames.length) {
-    canvas.width = 300;
-    canvas.height = 150;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    exportBtn.disabled = true;
-    return;
+// Draws dashed labelled boxes over every cell in the grid (filled or not),
+// so the user always has a clear "here's Default, here's Head 2..." map
+// of the sheet, the same way the Polo Template Generator's reference boxes work.
+function drawGridGuide(layout) {
+  if (!showGridInput.checked) return;
+  ctx.save();
+  const fontSize = Math.max(10, Math.min(13, layout.cellW * 0.11));
+  ctx.font = `600 ${fontSize}px -apple-system, sans-serif`;
+  ctx.textBaseline = 'top';
+  const totalCells = layout.rows * layout.columns;
+
+  for (let i = 0; i < totalCells; i++) {
+    const col = i % layout.columns;
+    const row = Math.floor(i / layout.columns);
+    const cellX = layout.padding + col * (layout.cellW + layout.padding);
+    const cellY = layout.padding + row * (layout.cellH + layout.padding);
+    const filled = i < frames.length;
+    const role = getCellRole(i);
+
+    ctx.setLineDash(filled ? [] : [5, 4]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = role.rgb
+      ? `rgba(${role.rgb}, ${filled ? 0.55 : 0.75})`
+      : (filled ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 181, 69, 0.55)');
+    ctx.strokeRect(cellX + 0.5, cellY + 0.5, layout.cellW - 1, layout.cellH - 1);
+
+    ctx.fillStyle = role.rgb
+      ? `rgba(${role.rgb}, ${filled ? 0.9 : 0.95})`
+      : (filled ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 181, 69, 0.9)');
+    ctx.fillText(role.label, cellX + 4, cellY + 4);
   }
-  exportBtn.disabled = false;
+  ctx.restore();
+}
+
+// ---------- Canvas drag-to-swap ----------
+// Lets the user grab a frame directly on the rendered sheet and drop it
+// on another cell to swap the two frames' positions.
+let canvasDragIndex = null;
+let canvasDragOverIndex = null;
+
+function getCellIndexFromEvent(e) {
+  if (!lastLayout) return null;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top) * scaleY;
+  const { columns, padding, cellW, cellH, rows } = lastLayout;
+
+  const col = Math.floor((x - padding) / (cellW + padding));
+  const row = Math.floor((y - padding) / (cellH + padding));
+  if (col < 0 || col >= columns || row < 0 || row >= rows) return null;
+
+  const cellX = padding + col * (cellW + padding);
+  const cellY = padding + row * (cellH + padding);
+  if (x < cellX || x > cellX + cellW || y < cellY || y > cellY + cellH) return null;
+
+  return row * columns + col;
+}
+
+function drawDragHighlight() {
+  if (canvasDragIndex === null || !lastLayout) return;
+  const layout = lastLayout;
+  const highlight = (idx, color) => {
+    if (idx === null || idx < 0) return;
+    const col = idx % layout.columns;
+    const row = Math.floor(idx / layout.columns);
+    const cellX = layout.padding + col * (layout.cellW + layout.padding);
+    const cellY = layout.padding + row * (layout.cellH + layout.padding);
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.strokeRect(cellX + 1, cellY + 1, layout.cellW - 2, layout.cellH - 2);
+    ctx.restore();
+  };
+  highlight(canvasDragIndex, 'rgba(255, 181, 69, 0.9)');
+  if (canvasDragOverIndex !== null && canvasDragOverIndex !== canvasDragIndex) {
+    highlight(canvasDragOverIndex, 'rgba(255, 255, 255, 0.9)');
+  }
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  const idx = getCellIndexFromEvent(e);
+  if (idx === null || idx >= frames.length) return; // only start a drag from a filled cell
+  canvasDragIndex = idx;
+  canvas.classList.add('grabbing');
+  e.preventDefault();
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (canvasDragIndex === null) return;
+  canvasDragOverIndex = getCellIndexFromEvent(e);
+  drawSheet();
+});
+
+document.addEventListener('mouseup', (e) => {
+  if (canvasDragIndex === null) return;
+  const idx = getCellIndexFromEvent(e);
+  canvas.classList.remove('grabbing');
+  if (idx !== null && idx < frames.length && idx !== canvasDragIndex) {
+    const tmp = frames[canvasDragIndex];
+    frames[canvasDragIndex] = frames[idx];
+    frames[idx] = tmp;
+    renderFrameList();
+  }
+  canvasDragIndex = null;
+  canvasDragOverIndex = null;
+  drawSheet();
+});
+
+function drawSheet() {
   const layout = computeLayout();
   lastLayout = layout;
   canvas.width = layout.canvasWidth;
   canvas.height = layout.canvasHeight;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  exportBtn.disabled = frames.length === 0;
+  previewHint.classList.toggle('hidden', frames.length > 0);
 
   const coordinates = [];
   frames.forEach((f, i) => {
@@ -187,6 +336,7 @@ function drawSheet() {
 
     coordinates.push({
       index: i,
+      role: getCellRole(i).label,
       name: f.name,
       x: cellX,
       y: cellY,
@@ -195,6 +345,9 @@ function drawSheet() {
     });
   });
   lastLayout.coordinates = coordinates;
+
+  drawGridGuide(layout);
+  drawDragHighlight();
 }
 
 // ---------- Export ----------
@@ -207,7 +360,7 @@ exportBtn.addEventListener('click', () => {
   zip.file(`${name}-coordinates.json`, JSON.stringify(lastLayout.coordinates, null, '\t'));
 
   const readableCoords = lastLayout.coordinates
-    .map(c => `${c.name}: x=${c.x}, y=${c.y}, w=${c.width}, h=${c.height}`)
+    .map(c => `[${c.role}] ${c.name}: x=${c.x}, y=${c.y}, w=${c.width}, h=${c.height}`)
     .join('\n');
   zip.file(`${name}-coordinates.txt`,
     ` === Sprite Sheet Maker - Coordinates - ${name} === \n\n${readableCoords}\n\n === End === `
