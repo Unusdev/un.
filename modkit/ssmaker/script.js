@@ -172,30 +172,82 @@ reserveBaseInput.addEventListener('input', () => {
 let lastLayout = null;
 
 function computeLayout() {
-  const columns = Math.max(1, parseInt(columnsInput.value) || 1);
+  const columns = Math.max(1, parseInt(columnsInput.value) || 1); // heads per row
   const padding = Math.max(0, parseInt(paddingInput.value) || 0);
-  let cellW, cellH;
-  if (frameSizeMode.value === 'fixed') {
-    cellW = Math.max(1, parseInt(fixedWidthInput.value) || 1);
-    cellH = Math.max(1, parseInt(fixedHeightInput.value) || 1);
-  } else if (frames.length) {
-    cellW = frames.reduce((m, f) => Math.max(m, f.img.naturalWidth), 1);
-    cellH = frames.reduce((m, f) => Math.max(m, f.img.naturalHeight), 1);
+  const reserve = reserveBaseInput.checked;
+  const fixed = frameSizeMode.value === 'fixed';
+
+  const headFrames = reserve ? frames.slice(3) : frames;
+  let headW, headH;
+  if (fixed) {
+    headW = Math.max(1, parseInt(fixedWidthInput.value) || 1);
+    headH = Math.max(1, parseInt(fixedHeightInput.value) || 1);
+  } else if (headFrames.length) {
+    headW = headFrames.reduce((m, f) => Math.max(m, f.img.naturalWidth), 1);
+    headH = headFrames.reduce((m, f) => Math.max(m, f.img.naturalHeight), 1);
   } else {
-    // No frames yet — fall back to a sensible default so the guide
-    // grid has something reasonable to show instead of a 1x1 box.
-    cellW = PLACEHOLDER_CELL;
-    cellH = PLACEHOLDER_CELL;
+    headW = PLACEHOLDER_CELL;
+    headH = PLACEHOLDER_CELL;
   }
 
-  const rowsForFrames = frames.length ? Math.ceil(frames.length / columns) : 0;
-  // Always show at least one extra guide row past the real content,
-  // so the layout reads as "here's the sheet" rather than a hard edge.
-  const rows = Math.max(1, rowsForFrames + GUIDE_LOOKAHEAD_ROWS);
+  const cells = [];
+  let canvasWidth, canvasHeight;
 
-  const canvasWidth = columns * cellW + padding * (columns + 1);
-  const canvasHeight = rows * cellH + padding * (rows + 1);
-  return { columns, padding, cellW, cellH, rows, canvasWidth, canvasHeight };
+  if (reserve) {
+    // Default / Headless / Silhouette: 3 fixed columns sharing one tall row,
+    // exactly like the Polo Template Generator's body row.
+    const bodyFrames = frames.slice(0, 3);
+    let bodyW, bodyH;
+    if (fixed) {
+      bodyW = headW;
+      bodyH = Math.max(headH * 2, PLACEHOLDER_CELL * 2);
+    } else if (bodyFrames.length) {
+      bodyW = bodyFrames.reduce((m, f) => Math.max(m, f.img.naturalWidth), 1);
+      bodyH = bodyFrames.reduce((m, f) => Math.max(m, f.img.naturalHeight), 1);
+    } else {
+      bodyW = PLACEHOLDER_CELL;
+      bodyH = PLACEHOLDER_CELL * 2;
+    }
+
+    for (let i = 0; i < 3; i++) {
+      cells.push({ x: padding + i * (bodyW + padding), y: padding, w: bodyW, h: bodyH });
+    }
+
+    // Heads grid sits in its own row block underneath, wrapping at `columns`
+    // independently of the 3-wide body row above it.
+    const headCount = Math.max(0, frames.length - 3);
+    const headRows = Math.max(1, (headCount ? Math.ceil(headCount / columns) : 0) + GUIDE_LOOKAHEAD_ROWS);
+    const headsStartY = padding + bodyH + padding;
+    for (let r = 0; r < headRows; r++) {
+      for (let c = 0; c < columns; c++) {
+        cells.push({
+          x: padding + c * (headW + padding),
+          y: headsStartY + r * (headH + padding),
+          w: headW,
+          h: headH
+        });
+      }
+    }
+
+    canvasWidth = Math.max(3 * bodyW + padding * 4, columns * headW + padding * (columns + 1));
+    canvasHeight = headsStartY + headRows * (headH + padding);
+  } else {
+    const rows = Math.max(1, (frames.length ? Math.ceil(frames.length / columns) : 0) + GUIDE_LOOKAHEAD_ROWS);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < columns; c++) {
+        cells.push({
+          x: padding + c * (headW + padding),
+          y: padding + r * (headH + padding),
+          w: headW,
+          h: headH
+        });
+      }
+    }
+    canvasWidth = columns * headW + padding * (columns + 1);
+    canvasHeight = rows * headH + padding * (rows + 1);
+  }
+
+  return { columns, padding, cells, canvasWidth, canvasHeight };
 }
 
 // Draws dashed labelled boxes over every cell in the grid (filled or not),
@@ -204,31 +256,26 @@ function computeLayout() {
 function drawGridGuide(layout) {
   if (!showGridInput.checked) return;
   ctx.save();
-  const fontSize = Math.max(10, Math.min(13, layout.cellW * 0.11));
-  ctx.font = `600 ${fontSize}px -apple-system, sans-serif`;
   ctx.textBaseline = 'top';
-  const totalCells = layout.rows * layout.columns;
 
-  for (let i = 0; i < totalCells; i++) {
-    const col = i % layout.columns;
-    const row = Math.floor(i / layout.columns);
-    const cellX = layout.padding + col * (layout.cellW + layout.padding);
-    const cellY = layout.padding + row * (layout.cellH + layout.padding);
+  layout.cells.forEach((cell, i) => {
     const filled = i < frames.length;
     const role = getCellRole(i);
+    const fontSize = Math.max(10, Math.min(14, cell.w * 0.11));
+    ctx.font = `600 ${fontSize}px -apple-system, sans-serif`;
 
     ctx.setLineDash(filled ? [] : [5, 4]);
     ctx.lineWidth = 1;
     ctx.strokeStyle = role.rgb
       ? `rgba(${role.rgb}, ${filled ? 0.55 : 0.75})`
       : (filled ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 181, 69, 0.55)');
-    ctx.strokeRect(cellX + 0.5, cellY + 0.5, layout.cellW - 1, layout.cellH - 1);
+    ctx.strokeRect(cell.x + 0.5, cell.y + 0.5, cell.w - 1, cell.h - 1);
 
     ctx.fillStyle = role.rgb
       ? `rgba(${role.rgb}, ${filled ? 0.9 : 0.95})`
       : (filled ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 181, 69, 0.9)');
-    ctx.fillText(role.label, cellX + 4, cellY + 4);
-  }
+    ctx.fillText(role.label, cell.x + 4, cell.y + 4);
+  });
   ctx.restore();
 }
 
@@ -245,33 +292,25 @@ function getCellIndexFromEvent(e) {
   const scaleY = canvas.height / rect.height;
   const x = (e.clientX - rect.left) * scaleX;
   const y = (e.clientY - rect.top) * scaleY;
-  const { columns, padding, cellW, cellH, rows } = lastLayout;
 
-  const col = Math.floor((x - padding) / (cellW + padding));
-  const row = Math.floor((y - padding) / (cellH + padding));
-  if (col < 0 || col >= columns || row < 0 || row >= rows) return null;
-
-  const cellX = padding + col * (cellW + padding);
-  const cellY = padding + row * (cellH + padding);
-  if (x < cellX || x > cellX + cellW || y < cellY || y > cellY + cellH) return null;
-
-  return row * columns + col;
+  for (let i = 0; i < lastLayout.cells.length; i++) {
+    const c = lastLayout.cells[i];
+    if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return i;
+  }
+  return null;
 }
 
 function drawDragHighlight() {
   if (canvasDragIndex === null || !lastLayout) return;
-  const layout = lastLayout;
   const highlight = (idx, color) => {
     if (idx === null || idx < 0) return;
-    const col = idx % layout.columns;
-    const row = Math.floor(idx / layout.columns);
-    const cellX = layout.padding + col * (layout.cellW + layout.padding);
-    const cellY = layout.padding + row * (layout.cellH + layout.padding);
+    const cell = lastLayout.cells[idx];
+    if (!cell) return;
     ctx.save();
     ctx.setLineDash([]);
     ctx.lineWidth = 2;
     ctx.strokeStyle = color;
-    ctx.strokeRect(cellX + 1, cellY + 1, layout.cellW - 2, layout.cellH - 2);
+    ctx.strokeRect(cell.x + 1, cell.y + 1, cell.w - 2, cell.h - 2);
     ctx.restore();
   };
   highlight(canvasDragIndex, 'rgba(255, 181, 69, 0.9)');
@@ -321,14 +360,12 @@ function drawSheet() {
 
   const coordinates = [];
   frames.forEach((f, i) => {
-    const col = i % layout.columns;
-    const row = Math.floor(i / layout.columns);
-    const cellX = layout.padding + col * (layout.cellW + layout.padding);
-    const cellY = layout.padding + row * (layout.cellH + layout.padding);
+    const cell = layout.cells[i];
+    if (!cell) return;
 
-    const vals = aspectRatioConvert([layout.cellW, layout.cellH], [f.img.naturalWidth, f.img.naturalHeight]);
-    const drawX = cellX + vals[0];
-    const drawY = cellY + vals[1];
+    const vals = aspectRatioConvert([cell.w, cell.h], [f.img.naturalWidth, f.img.naturalHeight]);
+    const drawX = cell.x + vals[0];
+    const drawY = cell.y + vals[1];
     const drawW = vals[2];
     const drawH = vals[3];
 
@@ -338,10 +375,10 @@ function drawSheet() {
       index: i,
       role: getCellRole(i).label,
       name: f.name,
-      x: cellX,
-      y: cellY,
-      width: layout.cellW,
-      height: layout.cellH
+      x: cell.x,
+      y: cell.y,
+      width: cell.w,
+      height: cell.h
     });
   });
   lastLayout.coordinates = coordinates;
