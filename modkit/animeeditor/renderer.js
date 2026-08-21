@@ -14,7 +14,7 @@ let totalFrames = 60;
 let pxPerFrame = 12;
 
 let tracks = {
-  keyframes: [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0 }]
+  keyframes: [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' }]
 };
 
 let selectedIndices = new Set();
@@ -60,6 +60,7 @@ const timelineZoomLabel = document.getElementById('timelineZoomLabel');
 
 const propOffsetXInput = document.getElementById('propOffsetX');
 const propOffsetYInput = document.getElementById('propOffsetY');
+const propEaseInput = document.getElementById('propEase');
 const selectedFrameLabel = document.getElementById('selectedFrameLabel');
 const spriteEditFrameLabel = document.getElementById('spriteEditFrameLabel');
 const imageReplacerBox = document.getElementById('imageReplacerBox');
@@ -110,19 +111,54 @@ function sortKeyframes() {
   tracks.keyframes.sort((a, b) => a.frame - b.frame);
 }
 
-function sampleStep(frame) {
+function sampleStepIndex(frame) {
   const keys = tracks.keyframes;
-  if (keys.length === 0) return null;
-  let active = keys[0];
-  for (const k of keys) {
-    if (k.frame <= frame) active = k; else break;
+  if (keys.length === 0) return -1;
+  let activeIdx = 0;
+  for (let i = 0; i < keys.length; i++) {
+    if (keys[i].frame <= frame) activeIdx = i; else break;
   }
-  return active;
+  return activeIdx;
+}
+
+function sampleStep(frame) {
+  const idx = sampleStepIndex(frame);
+  return idx === -1 ? null : tracks.keyframes[idx];
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function applyEasing(mode, t) {
+  switch (mode) {
+    case 'linear': return t;
+    case 'in': return t * t;
+    case 'out': return 1 - (1 - t) * (1 - t);
+    case 'inout': return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    default: return t;
+  }
 }
 
 function resolveFrame(frame) {
-  const k = sampleStep(frame) || { x: 0, y: 0, offsetX: 0, offsetY: 0 };
-  return { x: k.x, y: k.y, offsetX: k.offsetX, offsetY: k.offsetY };
+  const keys = tracks.keyframes;
+  const idx = sampleStepIndex(frame);
+  if (idx === -1) return { x: 0, y: 0, offsetX: 0, offsetY: 0 };
+  const active = keys[idx];
+  const next = keys[idx + 1];
+  if (!next || !active.ease || active.ease === 'none') {
+    return { x: active.x, y: active.y, offsetX: active.offsetX, offsetY: active.offsetY };
+  }
+  const span = next.frame - active.frame;
+  if (span <= 0) {
+    return { x: active.x, y: active.y, offsetX: active.offsetX, offsetY: active.offsetY };
+  }
+  const t = Math.max(0, Math.min(1, (frame - active.frame) / span));
+  const et = applyEasing(active.ease, t);
+  return {
+    x: active.x,
+    y: active.y,
+    offsetX: lerp(active.offsetX, next.offsetX, et),
+    offsetY: lerp(active.offsetY, next.offsetY, et)
+  };
 }
 
 function drawSheet() {
@@ -194,11 +230,26 @@ function renderKeyframeLane() {
   laneKeyframes.innerHTML = '';
   const keys = tracks.keyframes;
 
+  // Tween connectors (drawn first, so diamonds sit above them)
   keys.forEach((k, idx) => {
+    const next = keys[idx + 1];
+    if (next && k.ease && k.ease !== 'none') {
+      const line = document.createElement('div');
+      line.className = 'tweenConnector';
+      line.style.left = (k.frame * pxPerFrame) + 'px';
+      line.style.width = ((next.frame - k.frame) * pxPerFrame) + 'px';
+      laneKeyframes.appendChild(line);
+    }
+  });
+
+  keys.forEach((k, idx) => {
+    const isTweened = Boolean(k.ease && k.ease !== 'none');
     const dia = document.createElement('div');
-    dia.className = 'keyDiamond' + (selectedIndices.has(idx) ? ' selected' : '');
+    dia.className = 'keyDiamond'
+      + (selectedIndices.has(idx) ? ' selected' : '')
+      + (isTweened ? ' tweened' : '');
     dia.style.left = (k.frame * pxPerFrame) + 'px';
-    dia.title = `frame ${k.frame}`;
+    dia.title = `frame ${k.frame}${isTweened ? ` — tween: ${k.ease}` : ''}`;
     dia.dataset.kfIndex = idx;
     dia.addEventListener('mousedown', (e) => {
       e.stopPropagation();
@@ -465,7 +516,8 @@ function addKeyframeAtPlayhead() {
     x: held ? held.x : 0,
     y: held ? held.y : 0,
     offsetX: held ? held.offsetX : 0,
-    offsetY: held ? held.offsetY : 0
+    offsetY: held ? held.offsetY : 0,
+    ease: 'none'
   });
   sortKeyframes();
   const idx = keys.findIndex(k => k.frame === frame);
@@ -527,6 +579,7 @@ function refreshSelectionUI() {
     editingSpriteY = k.y;
     propOffsetXInput.value = k.offsetX;
     propOffsetYInput.value = k.offsetY;
+    propEaseInput.value = k.ease || 'none';
     const label = selectedIndices.size > 1
       ? `${selectedIndices.size} keyframes selected (editing frame ${k.frame})`
       : `keyframe @ frame ${k.frame}`;
@@ -551,6 +604,18 @@ function refreshSelectionUI() {
   inp.addEventListener('input', () => renderPreview());
 });
 
+propEaseInput.addEventListener('change', () => {
+  if (primaryIndex < 0 || !tracks.keyframes[primaryIndex]) return;
+  pushUndo();
+  tracks.keyframes[primaryIndex].ease = propEaseInput.value;
+  const k = tracks.keyframes[primaryIndex];
+  renderKeyframeLane();
+  drawPreviewFrame(playheadFrame);
+  setStatus(propEaseInput.value === 'none'
+    ? `Tweening disabled for keyframe at frame ${k.frame}.`
+    : `Tween set to "${propEaseInput.value}" for keyframe at frame ${k.frame} → next keyframe.`);
+});
+
 function deleteSelectedKeys() {
   if (selectedIndices.size === 0) { setStatus('No keyframe selected.'); return; }
   pushUndo();
@@ -559,7 +624,7 @@ function deleteSelectedKeys() {
   const remaining = keys.length - count;
 
   if (remaining < 1) {
-    tracks.keyframes = [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0 }];
+    tracks.keyframes = [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' }];
   } else {
     const sortedDesc = [...selectedIndices].sort((a, b) => b - a);
     sortedDesc.forEach(i => keys.splice(i, 1));
@@ -578,7 +643,7 @@ function copySelectedKeys() {
   const keys = [...selectedIndices].map(i => tracks.keyframes[i]).sort((a, b) => a.frame - b.frame);
   const baseFrame = keys[0].frame;
   keyClipboard = keys.map(k => ({
-    frameOffset: k.frame - baseFrame, x: k.x, y: k.y, offsetX: k.offsetX, offsetY: k.offsetY
+    frameOffset: k.frame - baseFrame, x: k.x, y: k.y, offsetX: k.offsetX, offsetY: k.offsetY, ease: k.ease || 'none'
   }));
   setStatus(`Copied ${keyClipboard.length} keyframe(s). Move the playhead and press Ctrl+V to paste.`);
 }
@@ -593,7 +658,7 @@ function pasteKeysAtPlayhead() {
     const frame = Math.max(0, Math.min(totalFrames - 1, playheadFrame + c.frameOffset));
     pastedFrames.add(frame);
     let idx = keys.findIndex(k => k.frame === frame);
-    const entry = { frame, x: c.x, y: c.y, offsetX: c.offsetX, offsetY: c.offsetY };
+    const entry = { frame, x: c.x, y: c.y, offsetX: c.offsetX, offsetY: c.offsetY, ease: c.ease || 'none' };
     if (idx === -1) keys.push(entry); else keys[idx] = entry;
   });
   sortKeyframes();
@@ -1008,13 +1073,14 @@ function placeLibraryFrameAtFrame(libIdx, targetFrame) {
   let idx = keys.findIndex(k => k.frame === frame);
 
   if (idx === -1) {
-    const held = sampleStep(frame) || { x: 0, y: 0, offsetX: 0, offsetY: 0 };
-    keys.push({ frame, x: f.x, y: f.y, offsetX: held.offsetX, offsetY: held.offsetY });
+    const held = sampleStep(frame) || { x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' };
+    keys.push({ frame, x: f.x, y: f.y, offsetX: held.offsetX, offsetY: held.offsetY, ease: 'none' });
     sortKeyframes();
     idx = keys.findIndex(k => k.frame === frame);
   } else {
     keys[idx] = { ...keys[idx], x: f.x, y: f.y };
   }
+
   selectedIndices = new Set([idx]);
   primaryIndex = idx;
   refreshSelectionUI();
@@ -1120,7 +1186,7 @@ document.getElementById('gridApplyBtn').addEventListener('click', () => {
   const frames = computeGridFrames();
   if (frames.length === 0) { setStatus('Grid produced no frames — check Frame W/H against the sheet size.'); return; }
   if (libraryFrames.length > 0 &&
-    !confirm(`Replace the ${libraryFrames.length} frame(s) already in the library with this ${frames.length}-frame grid?`)) return;
+      !confirm(`Replace the ${libraryFrames.length} frame(s) already in the library with this ${frames.length}-frame grid?`)) return;
   setLibraryFrames(frames);
   setStatus(`Grid applied: ${frames.length} frame(s) (${frames._cols}×${frames._rows}) added to the library.`);
 });
@@ -1132,7 +1198,7 @@ document.getElementById('autoMergeGap').addEventListener('input', (e) => {
   document.getElementById('autoMergeGapVal').textContent = e.target.value + 'px';
 });
 
-document.getElementById('autoDetectBtn').addEventListener('click', () => {
+function runAutoDetect(isAutoTriggered) {
   if (!spriteImg) { setStatus('Load a sprite sheet first.'); return; }
   const statusEl = document.getElementById('autoDetectStatus');
   statusEl.textContent = 'Detecting…';
@@ -1152,21 +1218,23 @@ document.getElementById('autoDetectBtn').addEventListener('click', () => {
 
       frames = sortReadingOrder(frames).map(f => ({ x: f.x, y: f.y, w: f.w, h: f.h, source: 'auto' }));
 
-      if (libraryFrames.length > 0 &&
-        !confirm(`Replace the ${libraryFrames.length} frame(s) already in the library with these ${frames.length} detected frame(s)?`)) {
+      if (libraryFrames.length > 0 && !isAutoTriggered &&
+          !confirm(`Replace the ${libraryFrames.length} frame(s) already in the library with these ${frames.length} detected frame(s)?`)) {
         statusEl.textContent = `Found ${frames.length} frame(s) (not applied).`;
         return;
       }
 
       setLibraryFrames(frames);
       statusEl.textContent = `Found ${frames.length} frame(s).`;
-      setStatus(`Automatic detection found ${frames.length} frame(s). Check the size-mismatch dot before placing any onto the timeline.`);
+      setStatus(`Automatic detection found ${frames.length} frame(s)${isAutoTriggered ? ' on load' : ''}. Check the size-mismatch dot before placing any onto the timeline.`);
     } catch (err) {
       statusEl.textContent = 'Detection failed: ' + err.message;
       setStatus('Automatic detection failed: ' + err.message);
     }
   }));
-});
+}
+
+document.getElementById('autoDetectBtn').addEventListener('click', () => runAutoDetect(false));
 
 function detectFramesFromImage(img, tolerance, mergeGap) {
   const w = img.naturalWidth, h = img.naturalHeight;
@@ -1401,6 +1469,7 @@ document.getElementById('openSpriteBtn').addEventListener('click', async () => {
     renderImageReplacerPreview();
     setStatus(`Sprite sheet loaded: ${spriteFilePath} (${spriteImg.naturalWidth}x${spriteImg.naturalHeight})`);
     drawPreviewFrame(playheadFrame);
+    runAutoDetect(true);
   };
   spriteImg.onerror = () => setStatus('Could not decode that image — it may be corrupted or an unsupported format.');
   spriteImg.src = result.base64;
@@ -1419,13 +1488,13 @@ function importFromArrayFrame(arrayFrame) {
       [x, y, p3, p4] = parts;
     } catch (e) {}
     if (first || x !== prevX || y !== prevY || p3 !== prevOX || p4 !== prevOY) {
-      keyframes.push({ frame: i, x, y, offsetX: p3, offsetY: p4 });
+      keyframes.push({ frame: i, x, y, offsetX: p3, offsetY: p4, ease: 'none' });
     }
     prevX = x; prevY = y; prevOX = p3; prevOY = p4;
     first = false;
   });
 
-  if (keyframes.length === 0) keyframes.push({ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0 });
+  if (keyframes.length === 0) keyframes.push({ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' });
 
   return { keyframes };
 }
@@ -1470,7 +1539,7 @@ document.getElementById('openJsonBtn').addEventListener('click', async () => {
     renderFrameLibrary();
     drawPreviewFrame(0);
     setStatus(`Loaded JSON: ${sourceJsonPath} -- compressed ${arrayFrame.length} frames into ` +
-      `${tracks.keyframes.length} keyframe(s).`);
+      `${tracks.keyframes.length} keyframe(s). Note: tweening is not auto-detected from raw JSON — re-apply Tween settings if needed.`);
   } catch (e) {
     setStatus('Failed to read animation data from this JSON: ' + e.message);
   }
@@ -1508,7 +1577,7 @@ document.getElementById('saveJsonBtn').addEventListener('click', async () => {
 document.getElementById('newBtn').addEventListener('click', () => {
   character = { animeName: 'Name Here', percentageMax: 0.2, width: 164, height: 380, headHeight: 223 };
   totalFrames = 60;
-  tracks = { keyframes: [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0 }] };
+  tracks = { keyframes: [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' }] };
   selectedIndices = new Set();
   primaryIndex = -1;
   keyClipboard = null;
@@ -1531,6 +1600,65 @@ document.getElementById('newBtn').addEventListener('click', () => {
   drawPreviewFrame(0);
   setStatus('New character started. Open a sprite sheet to begin.');
 });
+
+// ---------- Resizable panels ----------
+function attachRowResize(handle, targetEl, { min = 80, max = 600 } = {}) {
+  if (!handle || !targetEl) return;
+  let dragging = false;
+  let startY = 0, startHeight = 0;
+
+  handle.addEventListener('mousedown', (e) => {
+    dragging = true;
+    startY = e.clientY;
+    startHeight = targetEl.getBoundingClientRect().height;
+    handle.classList.add('active');
+    document.body.style.cursor = 'row-resize';
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const dy = e.clientY - startY;
+    const newHeight = Math.max(min, Math.min(max, startHeight - dy));
+    targetEl.style.height = newHeight + 'px';
+  });
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('active');
+    document.body.style.cursor = '';
+  });
+}
+
+function attachColResize(handle, targetEl, { min = 200, max = 560 } = {}) {
+  if (!handle || !targetEl) return;
+  let dragging = false;
+  let startX = 0, startWidth = 0;
+
+  handle.addEventListener('mousedown', (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startWidth = targetEl.getBoundingClientRect().width;
+    handle.classList.add('active');
+    document.body.style.cursor = 'col-resize';
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    const newWidth = Math.max(min, Math.min(max, startWidth - dx));
+    targetEl.style.width = newWidth + 'px';
+  });
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('active');
+    document.body.style.cursor = '';
+  });
+}
+
+attachRowResize(document.getElementById('resizeFrameLibrary'), document.getElementById('frameLibraryDock'), { min: 90, max: 500 });
+attachRowResize(document.getElementById('resizeTimeline'), document.getElementById('timelineDock'), { min: 120, max: 640 });
+attachColResize(document.getElementById('resizeSidePanel'), document.getElementById('sidePanel'), { min: 220, max: 560 });
 
 setSliceMode('auto');
 ensureAudioPlayhead();

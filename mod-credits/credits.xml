@@ -1,20 +1,3 @@
-<!--
-FORMATTING:
-• (!line) - new line
-• (!bold/TEXT) - bold text
-• (!underline/TEXT) - underlined text
-• (!italic/text) - italic text
-• (!color/#HEX/TEXT) - colored text
-• (!emoji/EMOJI.png) - emoji
-• (!size/XXpx/TEXT) - text size
-• (!youtube/VIDEO_URL) - youtube video
-• (!button/#HEX/ICON.png/LINK/TEXT) - button
-• (!hr) - horizontal line
-• (!hyperlink/LINK/TEXT) - make a text that open a link after clicking
-• (!img/image.png) - put image inside credits
-• (!gradient/#HEX1/#HEX2/TEXT) - gradient text from left to right
--->
-
 <credits>
   <page 
   noImage="true" 

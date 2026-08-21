@@ -10,15 +10,24 @@ function aspectRatioConvert(base, img) {
       y = (base[1] / 2) - ((img[1] / ar) / 2);
   return [x, y, (img[0] / ar), (img[1] / ar)];
 }
-function zipImg(name) {
-  var canvas = document.getElementById(name);
-  var datauri = canvas.toDataURL('image/png');
-  var data = datauri.replace(/^data:image\/\w+;base64,/, "");
-  return data;
+function canvasToBase64(canvasEl) {
+  var datauri = canvasEl.toDataURL('image/png');
+  return datauri.replace(/^data:image\/\w+;base64,/, "");
 }
 
 // ---------- App state ----------
-const frames = []; // { file, name, img, dataUrl }
+// `inventory` holds uploaded-but-unplaced images (the "inventory list").
+// `placements` maps an absolute grid-slot index -> a piece placed there.
+// A piece only ever lives in ONE of the two places at a time.
+let nextId = 1;
+const inventory = [];               // { id, file, name, img, dataUrl }
+const placements = Object.create(null); // { [slotIndex]: {id, file, name, img, dataUrl} }
+
+// Drag state (all HTML5 drag-and-drop, shared across the canvas and the
+// inventory list so a piece can move freely between "placed" and "unplaced").
+let draggingSlotIndex = null;   // index of a placed piece being dragged FROM the canvas
+let draggingInventoryId = null; // id of an inventory piece being dragged FROM the sidebar
+let canvasDragOverIndex = null; // cell currently hovered while something is being dragged
 
 const columnsInput = _('#columns');
 const paddingInput = _('#padding');
@@ -38,13 +47,29 @@ const ctx = canvas.getContext('2d');
 const exportBtn = _('#exportBtn');
 
 // Default cell size used only to draw the guide grid before any
-// images have been added, so the canvas isn't just an empty box.
+// images have been placed, so the canvas isn't just an empty box.
 const PLACEHOLDER_CELL = 120;
-// How many empty guide rows to show past the last real frame,
-// so there's always a bit of "here's where the next one goes" visible.
-const GUIDE_LOOKAHEAD_ROWS = 1;
+// In "Auto" frame-size mode, the cell size is normally the largest placed
+// image's natural size. Cap it so one oversized upload can't balloon the
+// whole grid (and canvas) — everything under this size behaves as before.
+const MAX_AUTO_CELL = 320;
+// A fixed, small size for the drag-ghost thumbnail, so dragging a placed
+// piece around always shows the same tiny preview regardless of how big
+// the source image actually is.
+const DRAG_THUMB_SIZE = 64;
 
-// The first 3 frames of an Incredibox polo sheet are always these
+function makeDragThumbnail(img) {
+  const scale = Math.min(DRAG_THUMB_SIZE / img.naturalWidth, DRAG_THUMB_SIZE / img.naturalHeight, 1);
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return c;
+}
+
+// The first 3 slots of an Incredibox polo sheet are always these
 // fixed roles (matching the Polo Template Generator convention),
 // everything after that is numbered heads.
 const BASE_ROLES = [
@@ -68,13 +93,25 @@ function download(filename, dataUri) {
   pom.remove();
 }
 
-// ---------- File loading ----------
+// ---------- File loading (fills the inventory only — nothing gets placed automatically) ----------
 dropzone.addEventListener('click', () => fileInput.click());
-dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropzone.classList.add('dragover');
+});
 dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
 dropzone.addEventListener('drop', (e) => {
   e.preventDefault();
   dropzone.classList.remove('dragover');
+  // A placed piece dragged back out onto the "Frames" panel un-places it,
+  // same as dropping it directly on the inventory list.
+  if (draggingSlotIndex !== null) {
+    returnSlotToInventory(draggingSlotIndex);
+    draggingSlotIndex = null;
+    renderInventory();
+    drawSheet();
+    return;
+  }
   addFiles(e.dataTransfer.files);
 });
 fileInput.addEventListener('change', () => {
@@ -90,8 +127,8 @@ function addFiles(fileList) {
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        frames.push({ file, name: file.name, img, dataUrl: e.target.result });
-        renderFrameList();
+        inventory.push({ id: nextId++, file, name: file.name, img, dataUrl: e.target.result });
+        renderInventory();
         drawSheet();
       };
       img.src = e.target.result;
@@ -100,22 +137,18 @@ function addFiles(fileList) {
   });
 }
 
-// ---------- Frame list (reorderable) ----------
-function renderFrameList() {
+// ---------- Inventory list (drag source + return-drop target) ----------
+function renderInventory() {
   frameListEl.innerHTML = '';
-  frames.forEach((f, i) => {
-    const role = getCellRole(i);
-    const badgeText = role.rgb ? role.label[0] : role.label;
-    const badgeStyle = role.rgb ? ` style="background:rgb(${role.rgb});color:#fff;"` : '';
+  inventory.forEach((item) => {
     const el = document.createElement('div');
     el.className = 'frame-item';
     el.draggable = true;
-    el.dataset.index = i;
+    el.dataset.id = item.id;
     el.innerHTML = `
-      <span class="index-badge" title="${role.label}"${badgeStyle}>${badgeText}</span>
-      <img class="thumb" src="${f.dataUrl}" alt="">
-      <span class="fname">${f.name}</span>
-      <button class="remove-btn" data-index="${i}">&times;</button>
+      <img class="thumb" src="${item.dataUrl}" alt="">
+      <span class="fname">${item.name}</span>
+      <button class="remove-btn" data-id="${item.id}">&times;</button>
     `;
     frameListEl.appendChild(el);
   });
@@ -123,37 +156,55 @@ function renderFrameList() {
 
 frameListEl.addEventListener('click', (e) => {
   if (e.target.classList.contains('remove-btn')) {
-    const i = Number(e.target.dataset.index);
-    frames.splice(i, 1);
-    renderFrameList();
+    const id = Number(e.target.dataset.id);
+    const idx = inventory.findIndex(f => f.id === id);
+    if (idx !== -1) inventory.splice(idx, 1);
+    renderInventory();
     drawSheet();
   }
 });
 
-let dragSrcIndex = null;
+// Dragging an inventory item out (onto the canvas to place it)
 frameListEl.addEventListener('dragstart', (e) => {
   const item = e.target.closest('.frame-item');
   if (!item) return;
-  dragSrcIndex = Number(item.dataset.index);
+  draggingInventoryId = Number(item.dataset.id);
   item.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 'inventory:' + draggingInventoryId);
 });
 frameListEl.addEventListener('dragend', (e) => {
   const item = e.target.closest('.frame-item');
   if (item) item.classList.remove('dragging');
-});
-frameListEl.addEventListener('dragover', (e) => e.preventDefault());
-frameListEl.addEventListener('drop', (e) => {
-  e.preventDefault();
-  const item = e.target.closest('.frame-item');
-  if (!item || dragSrcIndex === null) return;
-  const destIndex = Number(item.dataset.index);
-  if (destIndex === dragSrcIndex) return;
-  const [moved] = frames.splice(dragSrcIndex, 1);
-  frames.splice(destIndex, 0, moved);
-  dragSrcIndex = null;
-  renderFrameList();
+  draggingInventoryId = null;
+  canvasDragOverIndex = null;
   drawSheet();
 });
+
+// Dropping a placed piece (dragged from the canvas) back onto the list un-places it
+frameListEl.addEventListener('dragover', (e) => {
+  if (draggingSlotIndex === null) return; // only accept drops that originated on the canvas
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  frameListEl.classList.add('dragover-return');
+});
+frameListEl.addEventListener('dragleave', () => frameListEl.classList.remove('dragover-return'));
+frameListEl.addEventListener('drop', (e) => {
+  frameListEl.classList.remove('dragover-return');
+  if (draggingSlotIndex === null) return;
+  e.preventDefault();
+  returnSlotToInventory(draggingSlotIndex);
+  draggingSlotIndex = null;
+  renderInventory();
+  drawSheet();
+});
+
+function returnSlotToInventory(idx) {
+  const item = placements[idx];
+  if (!item) return;
+  delete placements[idx];
+  inventory.push(item);
+}
 
 // ---------- Options ----------
 frameSizeMode.addEventListener('change', () => {
@@ -163,12 +214,12 @@ frameSizeMode.addEventListener('change', () => {
 [columnsInput, paddingInput, fixedWidthInput, fixedHeightInput, showGridInput].forEach((el) =>
   el.addEventListener('input', drawSheet)
 );
-reserveBaseInput.addEventListener('input', () => {
-  renderFrameList();
-  drawSheet();
-});
+reserveBaseInput.addEventListener('input', drawSheet);
 
-// ---------- Sheet rendering ----------
+// ---------- Layout ----------
+// Cell array is always built in absolute-index order: 0..N, matching the
+// same indices used as keys into `placements`, so a slot's position in
+// `layout.cells` IS its placements key.
 let lastLayout = null;
 
 function computeLayout() {
@@ -176,15 +227,19 @@ function computeLayout() {
   const padding = Math.max(0, parseInt(paddingInput.value) || 0);
   const reserve = reserveBaseInput.checked;
   const fixed = frameSizeMode.value === 'fixed';
+  const headStart = reserve ? 3 : 0;
 
-  const headFrames = reserve ? frames.slice(3) : frames;
+  const placedIndices = Object.keys(placements).map(Number);
+  const headPlacedIndices = placedIndices.filter(i => i >= headStart);
+  const headPlacedImgs = headPlacedIndices.map(i => placements[i].img);
+
   let headW, headH;
   if (fixed) {
     headW = Math.max(1, parseInt(fixedWidthInput.value) || 1);
     headH = Math.max(1, parseInt(fixedHeightInput.value) || 1);
-  } else if (headFrames.length) {
-    headW = headFrames.reduce((m, f) => Math.max(m, f.img.naturalWidth), 1);
-    headH = headFrames.reduce((m, f) => Math.max(m, f.img.naturalHeight), 1);
+  } else if (headPlacedImgs.length) {
+    headW = Math.min(MAX_AUTO_CELL, headPlacedImgs.reduce((m, im) => Math.max(m, im.naturalWidth), 1));
+    headH = Math.min(MAX_AUTO_CELL, headPlacedImgs.reduce((m, im) => Math.max(m, im.naturalHeight), 1));
   } else {
     headW = PLACEHOLDER_CELL;
     headH = PLACEHOLDER_CELL;
@@ -196,14 +251,14 @@ function computeLayout() {
   if (reserve) {
     // Default / Headless / Silhouette: 3 fixed columns sharing one tall row,
     // exactly like the Polo Template Generator's body row.
-    const bodyFrames = frames.slice(0, 3);
+    const bodyImgs = [0, 1, 2].filter(i => placements[i]).map(i => placements[i].img);
     let bodyW, bodyH;
     if (fixed) {
       bodyW = headW;
       bodyH = Math.max(headH * 2, PLACEHOLDER_CELL * 2);
-    } else if (bodyFrames.length) {
-      bodyW = bodyFrames.reduce((m, f) => Math.max(m, f.img.naturalWidth), 1);
-      bodyH = bodyFrames.reduce((m, f) => Math.max(m, f.img.naturalHeight), 1);
+    } else if (bodyImgs.length) {
+      bodyW = Math.min(MAX_AUTO_CELL, bodyImgs.reduce((m, im) => Math.max(m, im.naturalWidth), 1));
+      bodyH = Math.min(MAX_AUTO_CELL * 2, bodyImgs.reduce((m, im) => Math.max(m, im.naturalHeight), 1));
     } else {
       bodyW = PLACEHOLDER_CELL;
       bodyH = PLACEHOLDER_CELL * 2;
@@ -213,10 +268,17 @@ function computeLayout() {
       cells.push({ x: padding + i * (bodyW + padding), y: padding, w: bodyW, h: bodyH });
     }
 
-    // Heads grid sits in its own row block underneath, wrapping at `columns`
-    // independently of the 3-wide body row above it.
-    const headCount = Math.max(0, frames.length - 3);
-    const headRows = Math.max(1, (headCount ? Math.ceil(headCount / columns) : 0) + GUIDE_LOOKAHEAD_ROWS);
+    // Heads grid sits in its own row block underneath, wrapping at `columns`,
+    // sized so every placed head AND every still-unplaced inventory item has
+    // a visible empty slot to be dropped onto, plus one lookahead row.
+    const headRel = headPlacedIndices.map(i => i - headStart);
+    const maxHeadRel = headRel.length ? Math.max(...headRel) : -1;
+    const headSlotsNeeded = Math.max(maxHeadRel + 1, headRel.length + inventory.length);
+    // Only pad on a fresh lookahead row once the current row is completely
+    // full — otherwise adding one image shouldn't make a whole new row of
+    // empty slots appear.
+    let headRows = Math.max(1, Math.ceil(headSlotsNeeded / columns));
+    if (headSlotsNeeded > 0 && headSlotsNeeded % columns === 0) headRows += GUIDE_LOOKAHEAD_ROWS;
     const headsStartY = padding + bodyH + padding;
     for (let r = 0; r < headRows; r++) {
       for (let c = 0; c < columns; c++) {
@@ -232,7 +294,10 @@ function computeLayout() {
     canvasWidth = Math.max(3 * bodyW + padding * 4, columns * headW + padding * (columns + 1));
     canvasHeight = headsStartY + headRows * (headH + padding);
   } else {
-    const rows = Math.max(1, (frames.length ? Math.ceil(frames.length / columns) : 0) + GUIDE_LOOKAHEAD_ROWS);
+    const maxRel = headPlacedIndices.length ? Math.max(...headPlacedIndices) : -1;
+    const slotsNeeded = Math.max(maxRel + 1, headPlacedIndices.length + inventory.length);
+    let rows = Math.max(1, Math.ceil(slotsNeeded / columns));
+    if (slotsNeeded > 0 && slotsNeeded % columns === 0) rows += GUIDE_LOOKAHEAD_ROWS;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < columns; c++) {
         cells.push({
@@ -247,19 +312,20 @@ function computeLayout() {
     canvasHeight = rows * headH + padding * (rows + 1);
   }
 
-  return { columns, padding, cells, canvasWidth, canvasHeight };
+  return { columns, padding, reserve, headStart, cells, canvasWidth, canvasHeight };
 }
 
 // Draws dashed labelled boxes over every cell in the grid (filled or not),
 // so the user always has a clear "here's Default, here's Head 2..." map
 // of the sheet, the same way the Polo Template Generator's reference boxes work.
+// This is preview-only — it never touches the exported PNG.
 function drawGridGuide(layout) {
   if (!showGridInput.checked) return;
   ctx.save();
   ctx.textBaseline = 'top';
 
   layout.cells.forEach((cell, i) => {
-    const filled = i < frames.length;
+    const filled = Boolean(placements[i]);
     const role = getCellRole(i);
     const fontSize = Math.max(10, Math.min(14, cell.w * 0.11));
     ctx.font = `600 ${fontSize}px -apple-system, sans-serif`;
@@ -279,12 +345,26 @@ function drawGridGuide(layout) {
   ctx.restore();
 }
 
-// ---------- Canvas drag-to-swap ----------
-// Lets the user grab a frame directly on the rendered sheet and drop it
-// on another cell to swap the two frames' positions.
-let canvasDragIndex = null;
-let canvasDragOverIndex = null;
+function drawDragHighlight() {
+  if (!lastLayout) return;
+  const highlight = (idx, color) => {
+    if (idx === null || idx === undefined || idx < 0) return;
+    const cell = lastLayout.cells[idx];
+    if (!cell) return;
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.strokeRect(cell.x + 1, cell.y + 1, cell.w - 2, cell.h - 2);
+    ctx.restore();
+  };
+  if (draggingSlotIndex !== null) highlight(draggingSlotIndex, 'rgba(255, 181, 69, 0.9)');
+  if (canvasDragOverIndex !== null && canvasDragOverIndex !== draggingSlotIndex) {
+    highlight(canvasDragOverIndex, 'rgba(255, 255, 255, 0.9)');
+  }
+}
 
+// ---------- Canvas drag-and-drop (place / rearrange / pull back out) ----------
 function getCellIndexFromEvent(e) {
   if (!lastLayout) return null;
   const rect = canvas.getBoundingClientRect();
@@ -300,54 +380,78 @@ function getCellIndexFromEvent(e) {
   return null;
 }
 
-function drawDragHighlight() {
-  if (canvasDragIndex === null || !lastLayout) return;
-  const highlight = (idx, color) => {
-    if (idx === null || idx < 0) return;
-    const cell = lastLayout.cells[idx];
-    if (!cell) return;
-    ctx.save();
-    ctx.setLineDash([]);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = color;
-    ctx.strokeRect(cell.x + 1, cell.y + 1, cell.w - 2, cell.h - 2);
-    ctx.restore();
-  };
-  highlight(canvasDragIndex, 'rgba(255, 181, 69, 0.9)');
-  if (canvasDragOverIndex !== null && canvasDragOverIndex !== canvasDragIndex) {
-    highlight(canvasDragOverIndex, 'rgba(255, 255, 255, 0.9)');
-  }
-}
-
-canvas.addEventListener('mousedown', (e) => {
+canvas.addEventListener('dragstart', (e) => {
   const idx = getCellIndexFromEvent(e);
-  if (idx === null || idx >= frames.length) return; // only start a drag from a filled cell
-  canvasDragIndex = idx;
-  canvas.classList.add('grabbing');
+  if (idx === null || !placements[idx]) {
+    e.preventDefault(); // can't drag an empty cell
+    return;
+  }
+  draggingSlotIndex = idx;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 'slot:' + idx);
+  // Always drag a small, fixed-size thumbnail — never the image at its true
+  // resolution, which for a large upload would otherwise cover the screen.
+  try {
+    const thumb = makeDragThumbnail(placements[idx].img);
+    e.dataTransfer.setDragImage(thumb, thumb.width / 2, thumb.height / 2);
+  } catch (err) { /* ignore */ }
+});
+
+canvas.addEventListener('dragover', (e) => {
   e.preventDefault();
-});
-
-document.addEventListener('mousemove', (e) => {
-  if (canvasDragIndex === null) return;
-  canvasDragOverIndex = getCellIndexFromEvent(e);
-  drawSheet();
-});
-
-document.addEventListener('mouseup', (e) => {
-  if (canvasDragIndex === null) return;
+  e.dataTransfer.dropEffect = 'move';
   const idx = getCellIndexFromEvent(e);
-  canvas.classList.remove('grabbing');
-  if (idx !== null && idx < frames.length && idx !== canvasDragIndex) {
-    const tmp = frames[canvasDragIndex];
-    frames[canvasDragIndex] = frames[idx];
-    frames[idx] = tmp;
-    renderFrameList();
+  if (idx !== canvasDragOverIndex) {
+    canvasDragOverIndex = idx;
+    drawSheet();
   }
-  canvasDragIndex = null;
+});
+
+canvas.addEventListener('dragleave', () => {
   canvasDragOverIndex = null;
   drawSheet();
 });
 
+canvas.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const idx = getCellIndexFromEvent(e);
+  canvasDragOverIndex = null;
+
+  if (idx !== null && lastLayout && idx < lastLayout.cells.length) {
+    if (draggingInventoryId !== null) {
+      // Placing an inventory piece onto a slot. Resolution/scale is decided
+      // purely by the slot's current size (from your Frame Size settings) —
+      // dropping it doesn't change any settings itself.
+      const invIdx = inventory.findIndex(f => f.id === draggingInventoryId);
+      if (invIdx !== -1) {
+        const [item] = inventory.splice(invIdx, 1);
+        const displaced = placements[idx];
+        placements[idx] = item;
+        if (displaced) inventory.push(displaced);
+      }
+    } else if (draggingSlotIndex !== null && draggingSlotIndex !== idx) {
+      // Swapping two already-placed pieces.
+      const moving = placements[draggingSlotIndex];
+      const target = placements[idx];
+      if (target) placements[draggingSlotIndex] = target; else delete placements[draggingSlotIndex];
+      placements[idx] = moving;
+    }
+  }
+
+  draggingSlotIndex = null;
+  draggingInventoryId = null;
+  renderInventory();
+  drawSheet();
+});
+
+canvas.addEventListener('dragend', () => {
+  draggingSlotIndex = null;
+  draggingInventoryId = null;
+  canvasDragOverIndex = null;
+  drawSheet();
+});
+
+// ---------- Sheet rendering (preview — includes the grid guide) ----------
 function drawSheet() {
   const layout = computeLayout();
   lastLayout = layout;
@@ -355,26 +459,27 @@ function drawSheet() {
   canvas.height = layout.canvasHeight;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  exportBtn.disabled = frames.length === 0;
-  previewHint.classList.toggle('hidden', frames.length > 0);
+  const hasAnyPlacement = Object.keys(placements).length > 0;
+  exportBtn.disabled = !hasAnyPlacement;
+  previewHint.classList.toggle('hidden', hasAnyPlacement);
 
   const coordinates = [];
-  frames.forEach((f, i) => {
-    const cell = layout.cells[i];
-    if (!cell) return;
+  layout.cells.forEach((cell, i) => {
+    const item = placements[i];
+    if (!item) return;
 
-    const vals = aspectRatioConvert([cell.w, cell.h], [f.img.naturalWidth, f.img.naturalHeight]);
+    const vals = aspectRatioConvert([cell.w, cell.h], [item.img.naturalWidth, item.img.naturalHeight]);
     const drawX = cell.x + vals[0];
     const drawY = cell.y + vals[1];
     const drawW = vals[2];
     const drawH = vals[3];
 
-    ctx.drawImage(f.img, 0, 0, f.img.naturalWidth, f.img.naturalHeight, drawX, drawY, drawW, drawH);
+    ctx.drawImage(item.img, 0, 0, item.img.naturalWidth, item.img.naturalHeight, drawX, drawY, drawW, drawH);
 
     coordinates.push({
       index: i,
       role: getCellRole(i).label,
-      name: f.name,
+      name: item.name,
       x: cell.x,
       y: cell.y,
       width: cell.w,
@@ -387,13 +492,35 @@ function drawSheet() {
   drawDragHighlight();
 }
 
+// ---------- Clean render for export (no grid guide, no drag highlight, ever) ----------
+function renderClean(targetCanvas, layout) {
+  targetCanvas.width = layout.canvasWidth;
+  targetCanvas.height = layout.canvasHeight;
+  const tctx = targetCanvas.getContext('2d');
+  tctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+  layout.cells.forEach((cell, i) => {
+    const item = placements[i];
+    if (!item) return;
+    const vals = aspectRatioConvert([cell.w, cell.h], [item.img.naturalWidth, item.img.naturalHeight]);
+    tctx.drawImage(
+      item.img, 0, 0, item.img.naturalWidth, item.img.naturalHeight,
+      cell.x + vals[0], cell.y + vals[1], vals[2], vals[3]
+    );
+  });
+}
+
 // ---------- Export ----------
 exportBtn.addEventListener('click', () => {
-  if (!lastLayout || !frames.length) return;
+  if (!lastLayout || !Object.keys(placements).length) return;
   const name = sheetNameInput.value.trim() || 'spritesheet';
 
+  const exportCanvas = document.createElement('canvas');
+  renderClean(exportCanvas, lastLayout);
+  const pngBase64 = canvasToBase64(exportCanvas);
+
   const zip = new JSZip();
-  zip.file(`${name}.png`, zipImg('sheetCanvas'), { base64: true });
+  zip.file(`${name}.png`, pngBase64, { base64: true });
   zip.file(`${name}-coordinates.json`, JSON.stringify(lastLayout.coordinates, null, '\t'));
 
   const readableCoords = lastLayout.coordinates
@@ -408,4 +535,5 @@ exportBtn.addEventListener('click', () => {
   });
 });
 
+renderInventory();
 drawSheet();

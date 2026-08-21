@@ -49,6 +49,7 @@ const MENUBAR_HEIGHT = 26; // windows can't be dragged above this, like macOS
 // Add more here if a tool (e.g. animeeditor) also needs one.
 const PRELOADS = {
   fileviewer: '../fileviewer/preload.js',
+  animeeditor: '../animeeditor/preload.js',
 };
 
 async function loadTools() {

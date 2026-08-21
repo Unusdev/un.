@@ -1,7 +1,3 @@
-/**
- * modkit/ssmaker/window.js
- * Opens the Sprite Sheet Maker tool window.
- */
 const path = require('path');
 const { BrowserWindow: DefaultBrowserWindow } = require('electron');
 
