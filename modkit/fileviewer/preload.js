@@ -1,8 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('fileviewer', {
-  // Low-level primitives (used internally; Misc/Config screens build on
-  // these next).
   listRoots: () => ipcRenderer.invoke('fileviewer:list-roots'),
   list: (root, relPath) => ipcRenderer.invoke('fileviewer:list', { root, relPath }),
   readText: (root, relPath) => ipcRenderer.invoke('fileviewer:read-text', { root, relPath }),
@@ -24,6 +22,8 @@ contextBridge.exposeInMainWorld('versionmaker', {
     ipcRenderer.invoke('versionmaker:get-polo-sprite', { versionId, index }),
   replacePoloSprite: (versionId, index) =>
     ipcRenderer.invoke('versionmaker:replace-polo-sprite', { versionId, index }),
+  undoPoloSprite: (versionId, index) =>
+    ipcRenderer.invoke('versionmaker:undo-polo-sprite', { versionId, index }),
 
   getPoloSound: (versionId, index, slot) =>
     ipcRenderer.invoke('versionmaker:get-polo-sound', { versionId, index, slot }),
@@ -42,4 +42,6 @@ contextBridge.exposeInMainWorld('versionmaker', {
     ipcRenderer.invoke('versionmaker:get-misc-file', { versionId, folder, fileName }),
   replaceMiscAsset: (versionId, folder, groupId) =>
     ipcRenderer.invoke('versionmaker:replace-misc-asset', { versionId, folder, groupId }),
+  undoMiscAsset: (versionId, folder, groupId) =>
+    ipcRenderer.invoke('versionmaker:undo-misc-asset', { versionId, folder, groupId }),
 });

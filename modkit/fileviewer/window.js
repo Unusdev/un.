@@ -1,24 +1,3 @@
-/**
- * modkit/fileviewer/window.js
- *
- * Main-process side of the "Version Maker" tool.
- *
- * Phase 1/2: version discovery + orbit menu.
- * Phase 3 (this one): the Polo grid + per-polo editor —
- *   - app.js is READ by running it in a sandboxed vm context (it's a
- *     hand-written JS object literal, not JSON, and formatting varies
- *     between modders — a real JS eval is far more robust than regex).
- *   - app.js is WRITTEN by locating a specific entry's `name:` string
- *     in the raw source and patching only the field that changed, so
- *     everything else in the file (comments, custom fields, spacing)
- *     is left completely untouched.
- *   - Renaming a polo renames its files on disk FIRST; only if every
- *     rename succeeds does app.js get patched. Any partial failure is
- *     rolled back automatically.
- *   - Importing an HD sprite sheet also auto-generates the SD sprite
- *     at exactly half resolution via Electron's built-in nativeImage.
- */
-
 const path = require('path');
 const fs = require('fs');
 const vm = require('vm');
@@ -26,8 +5,8 @@ const { BrowserWindow, ipcMain: defaultIpcMain, dialog, nativeImage } = require(
 
 let ROOTS = {};
 let viewerWindow = null;
+const undoStore = new Map();
 
-/** Prevent path traversal outside the declared root. */
 function resolveSafePath(rootKey, relPath = '') {
   const root = ROOTS[rootKey];
   if (!root) throw new Error(`Unknown root: ${rootKey}`);
@@ -62,7 +41,6 @@ function classifyExt(name) {
   return 'binary';
 }
 
-// ---------- Version Maker: version discovery ----------
 const VERSION_DIR_RE = /^asset-v(\d+)$/i;
 
 function listVersions() {
@@ -92,7 +70,6 @@ function listVersions() {
   return versions;
 }
 
-/** Resolve a path inside a specific version's folder, traversal-safe. */
 function resolveVersionPath(versionId, ...relParts) {
   if (!VERSION_DIR_RE.test(versionId)) throw new Error('Invalid version id');
   const appRoot = ROOTS.app;
@@ -113,7 +90,6 @@ function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** "11_flakey-flake" -> "Flakey Flake" */
 function humanizeSlug(fullName) {
   const match = fullName.match(/^\d+_(.+)$/);
   const slug = match ? match[1] : fullName;
@@ -124,7 +100,6 @@ function humanizeSlug(fullName) {
     .join(' ');
 }
 
-/** "Jackson!!" -> "jackson", "TJ Weirdo" -> "tj-weirdo" */
 function slugify(input) {
   return String(input)
     .trim()
@@ -133,12 +108,6 @@ function slugify(input) {
     .replace(/^-+|-+$/g, '');
 }
 
-/**
- * Executes a version's app.js in a sandboxed vm context and returns the
- * resulting `app` object. This is a real JS file (not JSON) — running
- * it is far more robust than trying to regex-parse hand-written object
- * literals whose formatting varies between modders.
- */
 function loadAppJsObject(versionId) {
   const appJsPath = resolveVersionPath(versionId, 'app.js');
   const src = fs.readFileSync(appJsPath, 'utf8');
@@ -149,7 +118,24 @@ function loadAppJsObject(versionId) {
   return sandbox.app;
 }
 
-// ---------- Version Maker: Misc (img / splash / video) ----------
+function snapshotFiles(paths) {
+  return paths.map((p) => ({
+    path: p,
+    existed: fs.existsSync(p),
+    buffer: fs.existsSync(p) ? fs.readFileSync(p) : null,
+  }));
+}
+
+function restoreSnapshot(snapshot) {
+  for (const f of snapshot) {
+    if (f.existed) {
+      fs.writeFileSync(f.path, f.buffer);
+    } else if (fs.existsSync(f.path)) {
+      fs.unlinkSync(f.path);
+    }
+  }
+}
+
 const MISC_FOLDERS = { img: 'img', splash: 'splash', video: 'video' };
 
 function miscDirFor(versionId, folder) {
@@ -158,11 +144,6 @@ function miscDirFor(versionId, folder) {
   return path.join(resolveVersionPath(versionId), sub);
 }
 
-/**
- * Groups files in a folder into HD/SD pairs by stripping a trailing
- * "-hd" from the basename. A file with no matching pair is still
- * returned as its own group (just with only one side filled in).
- */
 function scanMiscGroup(dirPath, kind) {
   if (!fs.existsSync(dirPath)) return [];
   const imageExts = ['.jpg', '.jpeg', '.png'];
@@ -187,10 +168,24 @@ function scanMiscGroup(dirPath, kind) {
   return Array.from(groups.values()).map((g) => ({ ...g, hasHd: !!g.hdFile, hasSd: !!g.sdFile }));
 }
 
+const CONFIG_FIELD_SPECS = {
+  name: { type: 'string' },
+  version: { type: 'string' },
+  date: { type: 'string' },
+  looptime: { type: 'number', min: 1 },
+  totalframe: { type: 'number', min: 1 },
+  nbpolo: { type: 'number', min: 1 },
+  nbloopbonus: { type: 'number', min: 1, max: 3 },
+  colBck: { type: 'hexcolor' },
+  col0: { type: 'hexcolor' },
+  col1: { type: 'hexcolor' },
+  col2: { type: 'hexcolor' },
+  col3: { type: 'hexcolor' },
+  col4: { type: 'hexcolor' },
+};
+
 function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
   ROOTS = options.roots || {};
-
-  // ================= Version Maker =================
 
   ipcMain.handle('versionmaker:list-versions', () => listVersions());
 
@@ -234,6 +229,8 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
           col2: app.col2,
           col3: app.col3,
           col4: app.col4,
+          nbBeatsActual: (app.animearray || []).length,
+          nbBonusesActual: (app.bonusarray || []).length,
         },
         polos,
       };
@@ -292,8 +289,6 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
         throw err;
       }
 
-      // Patch only the `name:` field for this entry — locate the single
-      // quoted occurrence of the old name and swap its value in place.
       const appJsPath = resolveVersionPath(versionId, 'app.js');
       let src = fs.readFileSync(appJsPath, 'utf8');
       const namePattern = new RegExp(`(name:\\s*)(["'])${escapeRegex(oldName)}\\2`);
@@ -352,6 +347,49 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
     }
   });
 
+  ipcMain.handle('versionmaker:set-config-field', (event, { versionId, field, value }) => {
+    try {
+      const spec = CONFIG_FIELD_SPECS[field];
+      if (!spec) return { ok: false, error: `Unknown config field: ${field}` };
+
+      let literal;
+      let normalized;
+
+      if (spec.type === 'string') {
+        normalized = String(value).trim();
+        if (!normalized) return { ok: false, error: 'Value cannot be empty.' };
+        literal = JSON.stringify(normalized);
+      } else if (spec.type === 'number') {
+        const n = Math.round(Number(value));
+        if (!Number.isFinite(n)) return { ok: false, error: 'Enter a valid number.' };
+        if (spec.min !== undefined && n < spec.min) return { ok: false, error: `Must be at least ${spec.min}.` };
+        if (spec.max !== undefined && n > spec.max) return { ok: false, error: `Must be at most ${spec.max}.` };
+        normalized = n;
+        literal = String(n);
+      } else if (spec.type === 'hexcolor') {
+        const hex = String(value).trim();
+        if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return { ok: false, error: 'Expected a hex color like #E1AFD2.' };
+        normalized = hex;
+        literal = JSON.stringify(hex);
+      } else {
+        return { ok: false, error: 'Unsupported field type.' };
+      }
+
+      const appJsPath = resolveVersionPath(versionId, 'app.js');
+      const src = fs.readFileSync(appJsPath, 'utf8');
+      const pattern = new RegExp(`(this\\.${field}\\s*=\\s*)([^;]+)(;)`);
+      if (!pattern.test(src)) return { ok: false, error: `Couldn't find "this.${field}" in app.js.` };
+
+      const patched = src.replace(pattern, (full, pre, oldVal, semi) => `${pre}${literal}${semi}`);
+      fs.writeFileSync(appJsPath, patched, 'utf8');
+
+      return { ok: true, value: normalized };
+    } catch (err) {
+      console.error('[versionmaker] set-config-field failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
   ipcMain.handle('versionmaker:get-polo-sprite', (event, { versionId, index }) => {
     try {
       const app = loadAppJsObject(versionId);
@@ -388,20 +426,41 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const hdTarget = path.join(animeDir, `${entry.name}-sprite-hd.png`);
       const sdTarget = path.join(animeDir, `${entry.name}-sprite.png`);
 
+      const key = `polo:${versionId}:${index}`;
+      const snapshot = snapshotFiles([hdTarget, sdTarget]);
+
       fs.copyFileSync(result.filePaths[0], hdTarget);
 
       const img = nativeImage.createFromPath(hdTarget);
       const { width, height } = img.getSize();
-      if (!width || !height) return { ok: false, error: 'Could not read the image dimensions.' };
+      if (!width || !height) {
+        restoreSnapshot(snapshot);
+        return { ok: false, error: 'Could not read the image dimensions.' };
+      }
 
       const sdWidth = Math.max(1, Math.round(width / 2));
       const sdHeight = Math.max(1, Math.round(height / 2));
       const resized = img.resize({ width: sdWidth, height: sdHeight, quality: 'best' });
       fs.writeFileSync(sdTarget, resized.toPNG());
 
-      return { ok: true, hd: { width, height }, sd: { width: sdWidth, height: sdHeight } };
+      undoStore.set(key, snapshot);
+
+      return { ok: true, hd: { width, height }, sd: { width: sdWidth, height: sdHeight }, undoable: true };
     } catch (err) {
       console.error('[versionmaker] replace-polo-sprite failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:undo-polo-sprite', (event, { versionId, index }) => {
+    const key = `polo:${versionId}:${index}`;
+    const snapshot = undoStore.get(key);
+    if (!snapshot) return { ok: false, error: 'Nothing to undo.' };
+    try {
+      restoreSnapshot(snapshot);
+      undoStore.delete(key);
+      return { ok: true };
+    } catch (err) {
       return { ok: false, error: String(err.message || err) };
     }
   });
@@ -464,7 +523,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
 
   ipcMain.handle('versionmaker:write-polo-json', (event, { versionId, index, content }) => {
     try {
-      JSON.parse(content); // validate before writing
+      JSON.parse(content);
       const app = loadAppJsObject(versionId);
       const entry = app.animearray && app.animearray[index];
       if (!entry) return { ok: false, error: 'Polo not found.' };
@@ -505,8 +564,6 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       return { ok: false, error: String(err.message || err) };
     }
   });
-
-  // ---- Misc (img / splash / video) ----
 
   ipcMain.handle('versionmaker:list-misc', (event, { versionId }) => {
     try {
@@ -560,16 +617,23 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const result = await dialog.showOpenDialog(win, { title: 'Choose Replacement', properties: ['openFile'], filters });
       if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
 
+      const key = `misc:${versionId}:${folder}:${groupId}`;
+
       if (group.hasHd) {
         const hdTarget = path.join(dir, group.hdFile);
+        const sdFileName = group.sdFile || group.hdFile.replace(/-hd(\.[^.]+)$/i, '$1');
+        const sdTarget = path.join(dir, sdFileName);
+        const snapshot = snapshotFiles([hdTarget, sdTarget]);
+
         fs.copyFileSync(result.filePaths[0], hdTarget);
 
         if (kind === 'image') {
-          const sdFileName = group.sdFile || group.hdFile.replace(/-hd(\.[^.]+)$/i, '$1');
-          const sdTarget = path.join(dir, sdFileName);
           const img = nativeImage.createFromPath(hdTarget);
           const { width, height } = img.getSize();
-          if (!width || !height) return { ok: false, error: 'Could not read the image dimensions.' };
+          if (!width || !height) {
+            restoreSnapshot(snapshot);
+            return { ok: false, error: 'Could not read the image dimensions.' };
+          }
 
           const sdWidth = Math.max(1, Math.round(width / 2));
           const sdHeight = Math.max(1, Math.round(height / 2));
@@ -577,14 +641,20 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
           const buf = group.ext === 'png' ? resized.toPNG() : resized.toJPEG(92);
           fs.writeFileSync(sdTarget, buf);
 
-          return { ok: true, hd: { width, height }, sd: { width: sdWidth, height: sdHeight } };
+          undoStore.set(key, snapshot);
+          return { ok: true, hd: { width, height }, sd: { width: sdWidth, height: sdHeight }, undoable: true };
         }
-        return { ok: true }; // video HD swap — no resize
+
+        undoStore.set(key, snapshot);
+        return { ok: true, undoable: true };
       }
 
       if (group.sdFile) {
-        fs.copyFileSync(result.filePaths[0], path.join(dir, group.sdFile));
-        return { ok: true };
+        const target = path.join(dir, group.sdFile);
+        const snapshot = snapshotFiles([target]);
+        fs.copyFileSync(result.filePaths[0], target);
+        undoStore.set(key, snapshot);
+        return { ok: true, undoable: true };
       }
 
       return { ok: false, error: 'No file to replace.' };
@@ -594,8 +664,18 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
     }
   });
 
-  // ================= Low-level file primitives =================
-  // (used internally; the Misc/Config screens will build on these next)
+  ipcMain.handle('versionmaker:undo-misc-asset', (event, { versionId, folder, groupId }) => {
+    const key = `misc:${versionId}:${folder}:${groupId}`;
+    const snapshot = undoStore.get(key);
+    if (!snapshot) return { ok: false, error: 'Nothing to undo.' };
+    try {
+      restoreSnapshot(snapshot);
+      undoStore.delete(key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
 
   ipcMain.handle('fileviewer:list-roots', () => Object.keys(ROOTS));
 

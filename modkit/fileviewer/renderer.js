@@ -2,7 +2,7 @@ const state = {
   navStack: ['versions'],
   versions: [],
   selectedVersion: null,
-  versionDetail: null, // { meta, polos }
+  versionDetail: null,
   currentPoloIndex: null,
 };
 
@@ -64,13 +64,33 @@ const els = {
 
 const SECTION_LABELS = { polos: 'Polos', misc: 'Misc', config: 'Config' };
 
-// ---------- Small helpers ----------
 function setStatus(el, message, kind) {
   if (!el) return;
-  el.textContent = message || '';
+  el.innerHTML = '';
   el.classList.remove('ok', 'err');
   if (kind) el.classList.add(kind);
+  el.textContent = message || '';
 }
+
+function setStatusWithUndo(el, message, kind, onUndo) {
+  if (!el) return;
+  el.innerHTML = '';
+  el.classList.remove('ok', 'err');
+  if (kind) el.classList.add(kind);
+  el.appendChild(document.createTextNode(message || ''));
+  if (onUndo) {
+    const btn = document.createElement('button');
+    btn.className = 'undo-link';
+    btn.textContent = 'Undo';
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = 'Undoing\u2026';
+      await onUndo();
+    };
+    el.appendChild(btn);
+  }
+}
+
 function to6Digit(hex) {
   const h = hex.replace('#', '');
   if (h.length === 3) return '#' + h.split('').map((c) => c + c).join('');
@@ -83,13 +103,11 @@ function poloNumber(name) {
   const m = (name || '').match(/^(\d+)_/);
   return m ? m[1].padStart(2, '0') : '';
 }
-/** "game-bck" -> "Game Bck" */
 function titleCaseKey(key) {
   const base = key.replace(/\.[^.]+$/, '');
   return base.split(/[-_]/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-// ---------- Navigation (simple stack — every screen "back"s correctly) ----------
 function currentScreen() {
   return state.navStack[state.navStack.length - 1];
 }
@@ -111,7 +129,6 @@ function renderScreen() {
 els.backBtn.addEventListener('click', goBack);
 els.sectionBackBtn.addEventListener('click', goBack);
 
-// ---------- Screen: version list ----------
 async function init() {
   state.versions = await window.versionmaker.listVersions();
   renderVersionList();
@@ -155,7 +172,6 @@ async function loadVersionDetail() {
   return state.versionDetail;
 }
 
-// ---------- Screen: orbit menu ----------
 els.orbitIcons.polos.addEventListener('click', async () => {
   if (!state.versionDetail) await loadVersionDetail();
   if (!state.versionDetail) {
@@ -174,7 +190,6 @@ function openPlaceholder(key) {
   goTo('section');
 }
 
-// Manual trig-driven orbit — top / bottom-right / bottom-left, exactly.
 const ORBIT_RADIUS = 150;
 const ORBIT_PERIOD_MS = 42000;
 const ORBIT_MEMBERS = [
@@ -207,7 +222,6 @@ function tickOrbit(timestamp) {
   orbitRAF = requestAnimationFrame(tickOrbit);
 }
 
-// ---------- Screen: Polos grid ----------
 function renderPolosGrid() {
   els.polosVersionLabel.textContent = state.selectedVersion.label;
   els.polosGrid.innerHTML = '';
@@ -224,7 +238,6 @@ function renderPolosGrid() {
   });
 }
 
-// ---------- Screen: Polo editor ----------
 async function openPoloEditor(index) {
   state.currentPoloIndex = index;
   goTo('poloEditor');
@@ -275,7 +288,6 @@ async function populatePoloEditor(index) {
   }
 }
 
-// -- Rename --
 function updateFilenamePreview(currentFullName, overrideSlug) {
   const prefixMatch = currentFullName.match(/^(\d+)_/);
   const prefix = prefixMatch ? prefixMatch[1] : '';
@@ -303,14 +315,13 @@ els.editorRenameBtn.addEventListener('click', async () => {
     p.name = res.name;
     p.displayName = res.displayName;
     setStatus(els.editorRenameStatus, res.unchanged ? 'No change.' : 'Renamed \u2713', 'ok');
-    await populatePoloEditor(state.currentPoloIndex); // filenames changed — refresh previews
+    await populatePoloEditor(state.currentPoloIndex);
   } else {
     setStatus(els.editorRenameStatus, res.error || 'Rename failed.', 'err');
     els.editorRenameBtn.disabled = false;
   }
 });
 
-// -- Color --
 function applyColorToEditorUI(hex) {
   const full = to6Digit(`#${hex}`);
   els.editorColorPicker.value = full.toLowerCase();
@@ -351,22 +362,35 @@ async function commitColor(hex) {
   }
 }
 
-// -- Sprite (HD import + auto SD halving) --
 els.editorSpriteBtn.addEventListener('click', async () => {
   setStatus(els.editorSpriteStatus, '');
   els.editorSpriteBtn.disabled = true;
-  const res = await window.versionmaker.replacePoloSprite(state.selectedVersion.id, state.currentPoloIndex);
+  const poloIndex = state.currentPoloIndex;
+  const res = await window.versionmaker.replacePoloSprite(state.selectedVersion.id, poloIndex);
   els.editorSpriteBtn.disabled = false;
 
   if (res.canceled) return;
   if (res.ok) {
-    setStatus(
+    setStatusWithUndo(
       els.editorSpriteStatus,
       `Imported ${res.hd.width}\u00d7${res.hd.height} \u2192 SD auto-generated at ${res.sd.width}\u00d7${res.sd.height}.`,
-      'ok'
+      'ok',
+      async () => {
+        const undoRes = await window.versionmaker.undoPoloSprite(state.selectedVersion.id, poloIndex);
+        if (undoRes.ok) {
+          setStatus(els.editorSpriteStatus, 'Reverted \u2713', 'ok');
+          const spriteRes = await window.versionmaker.getPoloSprite(state.selectedVersion.id, poloIndex);
+          if (spriteRes.ok && state.currentPoloIndex === poloIndex) {
+            els.editorSpritePreview.src = spriteRes.dataUrl;
+            els.editorSpriteMeta.textContent = `${spriteRes.width} \u00d7 ${spriteRes.height} (HD)`;
+          }
+        } else {
+          setStatus(els.editorSpriteStatus, undoRes.error || 'Could not undo.', 'err');
+        }
+      }
     );
-    const spriteRes = await window.versionmaker.getPoloSprite(state.selectedVersion.id, state.currentPoloIndex);
-    if (spriteRes.ok) {
+    const spriteRes = await window.versionmaker.getPoloSprite(state.selectedVersion.id, poloIndex);
+    if (spriteRes.ok && state.currentPoloIndex === poloIndex) {
       els.editorSpritePreview.src = spriteRes.dataUrl;
       els.editorSpriteMeta.textContent = `${spriteRes.width} \u00d7 ${spriteRes.height} (HD)`;
     }
@@ -375,7 +399,6 @@ els.editorSpriteBtn.addEventListener('click', async () => {
   }
 });
 
-// -- Sound --
 function renderSoundSlots(p) {
   els.editorSoundSlots.innerHTML = '';
   const slots = p.uniqsnd
@@ -424,7 +447,6 @@ async function replaceSoundSlot(slot) {
   }
 }
 
-// -- Animation JSON --
 els.editorJsonTextarea.addEventListener('input', () => {
   els.editorJsonSaveBtn.disabled = false;
   setStatus(els.editorJsonStatus, 'Unsaved changes');
@@ -460,7 +482,6 @@ els.editorJsonReplaceBtn.addEventListener('click', async () => {
   }
 });
 
-// ---------- Screen: Misc ----------
 async function openMisc() {
   goTo('misc');
   els.miscVersionLabel.textContent = state.selectedVersion.label;
@@ -535,7 +556,20 @@ async function replaceMiscAsset(folder, g, card) {
   if (res.canceled) return;
 
   if (res.ok) {
-    setStatus(statusEl, res.sd ? `Replaced \u2713 SD ${res.sd.width}\u00d7${res.sd.height}` : 'Replaced \u2713', 'ok');
+    setStatusWithUndo(
+      statusEl,
+      res.sd ? `Replaced \u2713 SD ${res.sd.width}\u00d7${res.sd.height}` : 'Replaced \u2713',
+      'ok',
+      async () => {
+        const undoRes = await window.versionmaker.undoMiscAsset(state.selectedVersion.id, folder, g.id);
+        if (undoRes.ok) {
+          setStatus(statusEl, 'Reverted \u2713', 'ok');
+          loadMiscPreview(folder, g, miscPreviewId(folder, g.id));
+        } else {
+          setStatus(statusEl, undoRes.error || 'Could not undo.', 'err');
+        }
+      }
+    );
     loadMiscPreview(folder, g, miscPreviewId(folder, g.id));
   } else {
     setStatus(statusEl, res.error || 'Failed to replace.', 'err');

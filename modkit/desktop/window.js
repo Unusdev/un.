@@ -1,6 +1,3 @@
-/**
- * modkit/desktop/window.js
- */
 const path = require('path');
 const { BrowserWindow: DefaultBrowserWindow } = require('electron');
 let TOOLS = [];
