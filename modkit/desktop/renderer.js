@@ -1,4 +1,6 @@
 const dockEl = document.getElementById('dock');
+const dockWrapEl = document.getElementById('dock-wrap');
+const menubarEl = document.getElementById('menubar');
 const clockEl = document.getElementById('clock');
 const appleMenuBtn = document.getElementById('appleMenuBtn');
 const appleDropdown = document.getElementById('appleDropdown');
@@ -7,6 +9,8 @@ const ddAbout = document.getElementById('ddAbout');
 const aboutModal = document.getElementById('aboutModal');
 const aboutCloseBtn = document.getElementById('aboutCloseBtn');
 const windowsEl = document.getElementById('windows');
+const desktopEl = document.getElementById('desktop');
+const wallpaperEl = document.getElementById('wallpaper');
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -40,16 +44,15 @@ let tools = [];
 let iconEls = [];
 
 const BASE_SIZE = 56;
-const MAX_WIDTH = 96;   // dock icons stretch mostly along X on magnify
-const MAX_HEIGHT = 62;  // Y barely moves
+const MAX_SIZE = 96;
 const MAGNIFY_RADIUS = 150;
-const MENUBAR_HEIGHT = 26; // windows can't be dragged above this, like macOS
+const MENUBAR_HEIGHT = 26;
+const SNAP_EDGE = 24;
 
-// Tools that need their own preload.js for IPC access when embedded.
-// Add more here if a tool (e.g. animeeditor) also needs one.
 const PRELOADS = {
   fileviewer: '../fileviewer/preload.js',
   animeeditor: '../animeeditor/preload.js',
+  unconfig: '../unconfig/preload.js',
 };
 
 async function loadTools() {
@@ -80,17 +83,23 @@ function dockIconFor(id) {
   return iconEls.find((el) => el.dataset.id === id);
 }
 
-// ---------- Embedded window manager ----------
-const openWindows = {}; // id -> { el, webview, minimized }
+function bounceDockIcon(id) {
+  const el = dockIconFor(id);
+  if (!el) return;
+  el.classList.remove('launching');
+  void el.offsetWidth;
+  el.classList.add('launching');
+  setTimeout(() => el.classList.remove('launching'), 900);
+}
+window.requestAttention = bounceDockIcon;
+
+const openWindows = {};
 let zTop = 1;
 let cascadeOffset = 0;
+let activeWindowId = null;
 
 function launchTool(tool) {
-  const el = dockIconFor(tool.id);
-  if (el) {
-    el.classList.add('launching');
-    setTimeout(() => el.classList.remove('launching'), 700);
-  }
+  bounceDockIcon(tool.id);
 
   const existing = openWindows[tool.id];
   if (existing) {
@@ -117,7 +126,7 @@ function launchTool(tool) {
       <div class="fw-traffic">
         <button class="fw-btn fw-close" title="Close"></button>
         <button class="fw-btn fw-min" title="Minimize"></button>
-        <button class="fw-btn fw-max" title="Maximize"></button>
+        <button class="fw-btn fw-max" title="Fullscreen"></button>
       </div>
       <span class="fw-title">${tool.label}</span>
     </div>
@@ -132,21 +141,23 @@ function launchTool(tool) {
   if (PRELOADS[tool.id]) {
     webview.setAttribute('preload', PRELOADS[tool.id]);
   }
+  webview.addEventListener('focus', () => focusWindow(tool.id));
   body.appendChild(webview);
 
   windowsEl.appendChild(win);
   openWindows[tool.id] = { el: win, webview, minimized: false };
   setTimeout(() => win.classList.remove('opening'), 340);
 
-  if (el) el.classList.add('running');
+  const dockIcon = dockIconFor(tool.id);
+  if (dockIcon) dockIcon.classList.add('running');
   focusWindow(tool.id);
-  setupDrag(win, win.querySelector('.fw-titlebar'));
+  setupDrag(win, win.querySelector('.fw-titlebar'), tool.id);
   setupResize(win, win.querySelector('.fw-resize'));
 
   win.addEventListener('mousedown', () => focusWindow(tool.id));
   win.querySelector('.fw-titlebar').addEventListener('dblclick', (e) => {
     if (e.target.closest('.fw-traffic')) return;
-    toggleMaximize(tool.id);
+    toggleFullscreen(tool.id);
   });
 
   win.querySelector('.fw-close').addEventListener('click', (e) => {
@@ -159,7 +170,17 @@ function launchTool(tool) {
   });
   win.querySelector('.fw-max').addEventListener('click', (e) => {
     e.stopPropagation();
-    toggleMaximize(tool.id);
+    toggleFullscreen(tool.id);
+  });
+}
+
+function setActiveWindow(id) {
+  activeWindowId = id;
+  Object.keys(openWindows).forEach((wid) => {
+    const el = openWindows[wid].el;
+    const active = wid === id;
+    el.classList.toggle('active', active);
+    el.classList.toggle('inactive', !active);
   });
 }
 
@@ -168,6 +189,7 @@ function focusWindow(id) {
   if (!w) return;
   zTop += 1;
   w.el.style.zIndex = zTop;
+  setActiveWindow(id);
 }
 
 function closeWindow(id) {
@@ -175,6 +197,7 @@ function closeWindow(id) {
   if (!w) return;
   w.el.remove();
   delete openWindows[id];
+  if (activeWindowId === id) activeWindowId = null;
   const el = dockIconFor(id);
   if (el) el.classList.remove('running');
 }
@@ -186,25 +209,35 @@ function closeWindowAnimated(id) {
   setTimeout(() => closeWindow(id), 190);
 }
 
+function minimizeSuck(windowEl, dockIconEl) {
+  const winRect = windowEl.getBoundingClientRect();
+  const iconRect = dockIconEl.getBoundingClientRect();
+  const deltaX = (iconRect.left + iconRect.width / 2) - (winRect.left + winRect.width / 2);
+  const deltaY = (iconRect.top + iconRect.height / 2) - (winRect.top + winRect.height / 2);
+  windowEl.style.setProperty('--suck-target-x', `${deltaX}px`);
+  windowEl.style.setProperty('--suck-target-y', `${deltaY}px`);
+  windowEl.classList.add('suck-minimize');
+}
+
 function minimizeWindow(id) {
   const w = openWindows[id];
   if (!w || w.minimized) return;
 
   const dockIcon = dockIconFor(id);
   if (dockIcon) {
-    const winRect = w.el.getBoundingClientRect();
-    const iconRect = dockIcon.getBoundingClientRect();
-    const originX = iconRect.left + iconRect.width / 2 - winRect.left;
-    const originY = winRect.height;
-    w.el.style.transformOrigin = `${originX}px ${originY}px`;
+    minimizeSuck(w.el, dockIcon);
+  } else {
+    w.el.style.setProperty('--suck-target-x', '0px');
+    w.el.style.setProperty('--suck-target-y', '400px');
+    w.el.classList.add('suck-minimize');
   }
 
-  w.el.classList.add('minimizing');
   w.minimized = true;
+  if (activeWindowId === id) setActiveWindow(null);
   setTimeout(() => {
     w.el.style.display = 'none';
-    w.el.classList.remove('minimizing');
-  }, 380);
+    w.el.classList.remove('suck-minimize');
+  }, 330);
 }
 
 function restoreWindow(id) {
@@ -217,38 +250,104 @@ function restoreWindow(id) {
   focusWindow(id);
 }
 
-function toggleMaximize(id) {
+function toggleFullscreen(id) {
   const w = openWindows[id];
   if (!w) return;
   const win = w.el;
   win.classList.add('animating');
 
-  if (!win.dataset.maximized) {
+  if (!win.dataset.fullscreen) {
     win.dataset.prevLeft = win.style.left;
     win.dataset.prevTop = win.style.top;
     win.dataset.prevWidth = win.style.width;
     win.dataset.prevHeight = win.style.height;
-    win.style.left = '10px';
-    win.style.top = '36px';
-    win.style.width = `${window.innerWidth - 20}px`;
-    win.style.height = `${window.innerHeight - 100}px`;
-    win.dataset.maximized = 'true';
+
+    const dockReserve = window.innerHeight - dockWrapEl.getBoundingClientRect().top + 6;
+    win.style.left = '0px';
+    win.style.top = `${MENUBAR_HEIGHT}px`;
+    win.style.width = '100vw';
+    win.style.height = `calc(100vh - ${MENUBAR_HEIGHT}px - ${dockReserve}px)`;
+    win.classList.add('is-fullscreen');
+    win.dataset.fullscreen = 'true';
   } else {
     win.style.left = win.dataset.prevLeft;
     win.style.top = win.dataset.prevTop;
     win.style.width = win.dataset.prevWidth;
     win.style.height = win.dataset.prevHeight;
-    delete win.dataset.maximized;
+    win.classList.remove('is-fullscreen');
+    delete win.dataset.fullscreen;
   }
 
-  setTimeout(() => win.classList.remove('animating'), 260);
+  focusWindow(id);
+  setTimeout(() => win.classList.remove('animating'), 280);
 }
 
-// A full-viewport transparent overlay placed above the webview while
-// dragging/resizing, so mousemove/mouseup are never "eaten" by the
-// embedded webview's own process. Without this, releasing the mouse
-// over a webview never fires document's mouseup and the drag gets
-// stuck "on" until the next click.
+let snapPreviewEl = null;
+function ensureSnapPreview() {
+  if (!snapPreviewEl) {
+    snapPreviewEl = document.createElement('div');
+    snapPreviewEl.id = 'snap-preview';
+    desktopEl.appendChild(snapPreviewEl);
+  }
+  return snapPreviewEl;
+}
+function showSnapPreview(zone) {
+  const el = ensureSnapPreview();
+  el.style.display = 'block';
+  const dockReserve = window.innerHeight - dockWrapEl.getBoundingClientRect().top + 6;
+  const usableTop = MENUBAR_HEIGHT + 6;
+  const usableHeight = window.innerHeight - MENUBAR_HEIGHT - dockReserve - 6;
+  if (zone === 'top') {
+    el.style.left = '6px';
+    el.style.top = `${usableTop}px`;
+    el.style.width = `${window.innerWidth - 12}px`;
+    el.style.height = `${usableHeight}px`;
+  } else if (zone === 'left') {
+    el.style.left = '6px';
+    el.style.top = `${usableTop}px`;
+    el.style.width = `${window.innerWidth / 2 - 9}px`;
+    el.style.height = `${usableHeight}px`;
+  } else if (zone === 'right') {
+    el.style.left = `${window.innerWidth / 2 + 3}px`;
+    el.style.top = `${usableTop}px`;
+    el.style.width = `${window.innerWidth / 2 - 9}px`;
+    el.style.height = `${usableHeight}px`;
+  }
+  requestAnimationFrame(() => el.classList.add('show'));
+}
+function hideSnapPreview() {
+  if (!snapPreviewEl) return;
+  snapPreviewEl.classList.remove('show');
+  setTimeout(() => {
+    if (snapPreviewEl) snapPreviewEl.style.display = 'none';
+  }, 150);
+}
+function edgeZoneFor(clientX, clientY) {
+  if (clientY <= MENUBAR_HEIGHT + SNAP_EDGE) return 'top';
+  if (clientX <= SNAP_EDGE) return 'left';
+  if (clientX >= window.innerWidth - SNAP_EDGE) return 'right';
+  return null;
+}
+function applySnap(win, zone) {
+  win.classList.add('animating');
+  const dockReserve = window.innerHeight - dockWrapEl.getBoundingClientRect().top + 6;
+  win.style.top = `${MENUBAR_HEIGHT}px`;
+  win.style.height = `calc(100vh - ${MENUBAR_HEIGHT}px - ${dockReserve}px)`;
+  if (zone === 'top') {
+    win.style.left = '0px';
+    win.style.width = '100vw';
+  } else if (zone === 'left') {
+    win.style.left = '0px';
+    win.style.width = '50vw';
+  } else if (zone === 'right') {
+    win.style.left = '50vw';
+    win.style.width = '50vw';
+  }
+  delete win.dataset.fullscreen;
+  win.classList.remove('is-fullscreen');
+  setTimeout(() => win.classList.remove('animating'), 280);
+}
+
 function createInputOverlay(cursor) {
   const overlay = document.createElement('div');
   overlay.style.position = 'fixed';
@@ -260,15 +359,25 @@ function createInputOverlay(cursor) {
   return overlay;
 }
 
-function setupDrag(win, handle) {
+function setupDrag(win, handle, toolId) {
   let dragging = false;
   let overlay = null;
   let startX = 0, startY = 0, origX = 0, origY = 0;
+  let pendingSnapZone = null;
 
   const onMove = (e) => {
     if (!dragging) return;
     win.style.left = `${origX + (e.clientX - startX)}px`;
     win.style.top = `${Math.max(MENUBAR_HEIGHT, origY + (e.clientY - startY))}px`;
+
+    const zone = edgeZoneFor(e.clientX, e.clientY);
+    if (zone !== pendingSnapZone) {
+      pendingSnapZone = zone;
+      if (zone) showSnapPreview(zone);
+      else hideSnapPreview();
+    } else if (zone) {
+      showSnapPreview(zone);
+    }
   };
   const endDrag = () => {
     if (!dragging) return;
@@ -276,12 +385,19 @@ function setupDrag(win, handle) {
     if (overlay) { overlay.remove(); overlay = null; }
     document.removeEventListener('mousemove', onMove);
     document.removeEventListener('mouseup', endDrag);
+    hideSnapPreview();
+    if (pendingSnapZone) {
+      applySnap(win, pendingSnapZone);
+      pendingSnapZone = null;
+    }
   };
 
   handle.addEventListener('mousedown', (e) => {
     if (e.target.closest('.fw-traffic')) return;
     if (e.button !== 0) return;
+    if (win.dataset.fullscreen) return;
     dragging = true;
+    pendingSnapZone = null;
     startX = e.clientX;
     startY = e.clientY;
     origX = win.offsetLeft;
@@ -313,6 +429,7 @@ function setupResize(win, handle) {
 
   handle.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    if (win.dataset.fullscreen) return;
     resizing = true;
     startX = e.clientX;
     startY = e.clientY;
@@ -326,24 +443,66 @@ function setupResize(win, handle) {
   });
 }
 
-// Classic mac dock magnify — mostly widens (X), height barely changes (Y)
-document.getElementById('dock-wrap').addEventListener('mousemove', (e) => {
+function easeInfluence(t) {
+  return t * t * (3 - 2 * t);
+}
+
+dockWrapEl.addEventListener('mousemove', (e) => {
   iconEls.forEach((el) => {
     const rect = el.getBoundingClientRect();
     const center = rect.left + rect.width / 2;
     const dist = Math.abs(e.clientX - center);
     const influence = Math.max(0, 1 - dist / MAGNIFY_RADIUS);
-    const width = BASE_SIZE + (MAX_WIDTH - BASE_SIZE) * influence;
-    const height = BASE_SIZE + (MAX_HEIGHT - BASE_SIZE) * influence;
-    el.style.width = `${width}px`;
-    el.style.height = `${height}px`;
+    const eased = easeInfluence(influence);
+    const size = BASE_SIZE + (MAX_SIZE - BASE_SIZE) * eased;
+    el.style.width = `${size}px`;
+    el.style.height = `${size}px`;
   });
 });
-document.getElementById('dock-wrap').addEventListener('mouseleave', () => {
+dockWrapEl.addEventListener('mouseleave', () => {
   iconEls.forEach((el) => {
     el.style.width = `${BASE_SIZE}px`;
     el.style.height = `${BASE_SIZE}px`;
   });
+});
+
+let selecting = false;
+let selBoxEl = null;
+let selStartX = 0, selStartY = 0;
+
+function updateSelBox(curX, curY) {
+  const left = Math.min(selStartX, curX);
+  const top = Math.min(selStartY, curY);
+  const width = Math.abs(curX - selStartX);
+  const height = Math.abs(curY - selStartY);
+  selBoxEl.style.left = `${left}px`;
+  selBoxEl.style.top = `${top}px`;
+  selBoxEl.style.width = `${width}px`;
+  selBoxEl.style.height = `${height}px`;
+}
+function onSelMove(e) {
+  if (!selecting) return;
+  updateSelBox(e.clientX, e.clientY);
+}
+function endSel() {
+  if (!selecting) return;
+  selecting = false;
+  document.removeEventListener('mousemove', onSelMove);
+  document.removeEventListener('mouseup', endSel);
+  if (selBoxEl) { selBoxEl.remove(); selBoxEl = null; }
+}
+wallpaperEl.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  selecting = true;
+  selStartX = e.clientX;
+  selStartY = e.clientY;
+  selBoxEl = document.createElement('div');
+  selBoxEl.id = 'selection-box';
+  desktopEl.appendChild(selBoxEl);
+  updateSelBox(e.clientX, e.clientY);
+  setActiveWindow(null);
+  document.addEventListener('mousemove', onSelMove);
+  document.addEventListener('mouseup', endSel);
 });
 
 function tickClock() {
@@ -357,4 +516,4 @@ function tickClock() {
 setInterval(tickClock, 1000 * 15);
 tickClock();
 
-loadTools();
+loadTools()

@@ -1,10 +1,45 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('fileviewer', {
+  // Low-level primitives (used internally; Misc/Config screens build on
+  // these next).
   listRoots: () => ipcRenderer.invoke('fileviewer:list-roots'),
   list: (root, relPath) => ipcRenderer.invoke('fileviewer:list', { root, relPath }),
   readText: (root, relPath) => ipcRenderer.invoke('fileviewer:read-text', { root, relPath }),
   readBinary: (root, relPath) => ipcRenderer.invoke('fileviewer:read-binary', { root, relPath }),
   writeText: (root, relPath, content) => ipcRenderer.invoke('fileviewer:write-text', { root, relPath, content }),
   replaceFile: (root, relPath) => ipcRenderer.invoke('fileviewer:replace-file', { root, relPath }),
+});
+
+contextBridge.exposeInMainWorld('versionmaker', {
+  listVersions: () => ipcRenderer.invoke('versionmaker:list-versions'),
+  getVersionDetail: (versionId) => ipcRenderer.invoke('versionmaker:get-version-detail', { versionId }),
+
+  renamePolo: (versionId, index, newDisplayName) =>
+    ipcRenderer.invoke('versionmaker:rename-polo', { versionId, index, newDisplayName }),
+  setPoloColor: (versionId, index, hex) =>
+    ipcRenderer.invoke('versionmaker:set-polo-color', { versionId, index, hex }),
+
+  getPoloSprite: (versionId, index) =>
+    ipcRenderer.invoke('versionmaker:get-polo-sprite', { versionId, index }),
+  replacePoloSprite: (versionId, index) =>
+    ipcRenderer.invoke('versionmaker:replace-polo-sprite', { versionId, index }),
+
+  getPoloSound: (versionId, index, slot) =>
+    ipcRenderer.invoke('versionmaker:get-polo-sound', { versionId, index, slot }),
+  replacePoloSound: (versionId, index, slot) =>
+    ipcRenderer.invoke('versionmaker:replace-polo-sound', { versionId, index, slot }),
+
+  getPoloJson: (versionId, index) =>
+    ipcRenderer.invoke('versionmaker:get-polo-json', { versionId, index }),
+  writePoloJson: (versionId, index, content) =>
+    ipcRenderer.invoke('versionmaker:write-polo-json', { versionId, index, content }),
+  replacePoloJson: (versionId, index) =>
+    ipcRenderer.invoke('versionmaker:replace-polo-json', { versionId, index }),
+
+  listMisc: (versionId) => ipcRenderer.invoke('versionmaker:list-misc', { versionId }),
+  getMiscFile: (versionId, folder, fileName) =>
+    ipcRenderer.invoke('versionmaker:get-misc-file', { versionId, folder, fileName }),
+  replaceMiscAsset: (versionId, folder, groupId) =>
+    ipcRenderer.invoke('versionmaker:replace-misc-asset', { versionId, folder, groupId }),
 });

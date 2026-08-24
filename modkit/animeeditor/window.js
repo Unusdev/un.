@@ -63,6 +63,26 @@ function registerAnimeEditor(ipcMain) {
     }
   });
 
+  ipcMain.handle('animeeditor:overwrite-json', async (event, jsonData, filePath) => {
+    if (!filePath) return { error: 'No file path to update.' };
+    try {
+      fs.writeFileSync(filePath, JSON.stringify(jsonData, null, '\t'), 'utf8');
+      return { filePath };
+    } catch (e) {
+      return { error: 'Could not update file: ' + e.message };
+    }
+  });
+
+  ipcMain.handle('animeeditor:pick-json-path', async () => {
+    const result = await dialog.showOpenDialog(editorWindow, {
+      title: 'Choose JSON File to Replace',
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile'],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return { filePath: result.filePaths[0] };
+  });
+
   ipcMain.handle('animeeditor:open-audio', async () => {
     const result = await dialog.showOpenDialog(editorWindow, {
       title: 'Open Audio',

@@ -55,6 +55,12 @@ html, body {
   z-index: 30;
   -webkit-app-region: drag;
   user-select: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+#menubar.hidden-for-fullscreen {
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
 }
 
 .mb-apple {
@@ -251,6 +257,34 @@ html, body {
   z-index: 5;
 }
 
+/* ---------- Desktop selection box (click+drag on wallpaper) ---------- */
+#selection-box {
+  position: absolute;
+  background: rgba(10, 132, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 2px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+/* ---------- Snap preview overlay (edge docking) ---------- */
+#snap-preview {
+  position: absolute;
+  background: rgba(10, 132, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 20px 50px rgba(0, 0, 0, 0.3);
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0;
+  display: none;
+  transition: opacity 0.15s ease, left 0.12s cubic-bezier(0.2, 0.8, 0.2, 1),
+              top 0.12s cubic-bezier(0.2, 0.8, 0.2, 1),
+              width 0.12s cubic-bezier(0.2, 0.8, 0.2, 1),
+              height 0.12s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#snap-preview.show { opacity: 1; }
+
 /* ---------- Dock (white glass) ---------- */
 #dock-wrap {
   position: absolute;
@@ -261,6 +295,11 @@ html, body {
   justify-content: center;
   pointer-events: none;
   z-index: 20;
+  transition: opacity 0.2s ease;
+}
+#dock-wrap.hidden-for-fullscreen {
+  opacity: 0;
+  pointer-events: none;
 }
 #dock {
   pointer-events: auto;
@@ -280,7 +319,9 @@ html, body {
 }
 
 /* Dock icon entrance (staggered) + springier magnify.
-   Width scales generously on magnify; height barely moves. */
+   Width scales generously on magnify; height barely moves. Real
+   width/height are what change (not a transform), so the dock track
+   itself grows and breathes with the row — exactly like macOS. */
 .dock-icon {
   position: relative;
   width: 56px;
@@ -296,7 +337,7 @@ html, body {
               height 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
               opacity 0.28s ease,
               transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
-  will-change: transform;
+  will-change: width, height, transform;
 }
 .dock-icon.appear {
   opacity: 1;
@@ -365,14 +406,17 @@ html, body {
 }
 .dock-icon.running .running-dot { opacity: 0.9; }
 
-/* Real macOS-style genie launch bounce */
-.dock-icon.launching { animation: bounce 0.7s cubic-bezier(0.28, 0.84, 0.42, 1); }
-@keyframes bounce {
+/* Real macOS-style genie launch double-bounce — used both when an app
+   is actively launching and when it needs the user's attention. */
+.dock-icon.launching { animation: bounceTwice 0.9s cubic-bezier(0.28, 0.84, 0.42, 1); }
+@keyframes bounceTwice {
   0%, 100% { transform: translateY(0) scale(1); }
-  20% { transform: translateY(-26px) scale(1.08, 0.92); }
-  40% { transform: translateY(0) scale(0.94, 1.06); }
-  60% { transform: translateY(-12px) scale(1.03, 0.98); }
-  80% { transform: translateY(0) scale(0.99, 1.01); }
+  15% { transform: translateY(-24px) scale(1.08, 0.92); }
+  30% { transform: translateY(0) scale(0.94, 1.06); }
+  45% { transform: translateY(-14px) scale(1.05, 0.95); }
+  60% { transform: translateY(0) scale(0.97, 1.03); }
+  75% { transform: translateY(-6px) scale(1.02, 0.98); }
+  90% { transform: translateY(0) scale(0.99, 1.01); }
 }
 
 .dock-sep::before {
@@ -404,7 +448,25 @@ html, body {
   background: #1c1c1e;
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.5);
   transform-origin: center center;
+  transition: box-shadow 0.2s ease;
 }
+
+/* Active vs inactive window chrome */
+.floating-window.inactive {
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.floating-window.inactive .fw-title {
+  color: var(--text-faint);
+}
+.floating-window.inactive .fw-traffic {
+  filter: grayscale(1) opacity(0.55);
+}
+
+/* Edge-to-edge look while fullscreen */
+.floating-window.is-fullscreen {
+  border-radius: 0;
+}
+
 /* macOS-style window open (springy scale + fade) */
 .floating-window.opening {
   animation: winOpen 0.32s cubic-bezier(0.22, 0.9, 0.32, 1.2);
@@ -423,15 +485,39 @@ html, body {
   0% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(0.92) translateY(8px); }
 }
-/* Minimize / restore genie effect, transform-origin set in JS toward dock icon */
-.floating-window.minimizing {
-  animation: winMinimize 0.38s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+
+/* Minimize: funnel/suck down into the dock icon.
+   JS sets --suck-target-x / --suck-target-y before adding this class. */
+.floating-window.suck-minimize {
+  animation: suckDown 0.32s cubic-bezier(0.4, 0, 0.6, 1) forwards;
   pointer-events: none;
+  will-change: transform, clip-path, opacity;
 }
-@keyframes winMinimize {
-  0% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(0.04); }
+/* The <webview> is a real out-of-process embedded browser — animating
+   clip-path/transform on an ancestor while it keeps compositing live
+   content is what causes the stutter. Swap it out for the flat
+   titlebar/chrome instantly so only cheap layers animate. */
+.floating-window.suck-minimize .fw-body webview {
+  visibility: hidden;
 }
+@keyframes suckDown {
+  0% {
+    opacity: 1;
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    clip-path: polygon(0% 0%, 100% 0%, 60% 100%, 40% 100%);
+  }
+  100% {
+    opacity: 0;
+    clip-path: polygon(49% 0%, 51% 0%, 51% 100%, 49% 100%);
+    transform: translate(var(--suck-target-x), var(--suck-target-y)) scale(0.05);
+  }
+}
+
+/* Restore/reopen from the dock — reverse of the suck */
 .floating-window.restoring {
   animation: winRestore 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
@@ -439,7 +525,7 @@ html, body {
   0% { opacity: 0; transform: scale(0.04); }
   100% { opacity: 1; transform: scale(1); }
 }
-/* Smooth maximize/restore resize */
+/* Smooth maximize/fullscreen/snap resize */
 .floating-window.animating {
   transition: left 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1),
               top 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1),
@@ -468,6 +554,7 @@ html, body {
   gap: 8px;
   margin-right: 10px;
   flex-shrink: 0;
+  transition: filter 0.2s ease;
 }
 .fw-btn {
   position: relative;
@@ -500,7 +587,7 @@ html, body {
 .fw-min { background: var(--traffic-yellow); }
 .fw-min::before { content: '\2212'; }
 .fw-max { background: var(--traffic-green); }
-.fw-max::before { content: '\002B'; font-size: 7.5px; }
+.fw-max::before { content: '\26F6'; font-size: 7px; }
 .fw-btn:hover { filter: brightness(1.1); }
 .fw-btn:active { filter: brightness(0.82); transform: scale(0.92); }
 
@@ -514,6 +601,7 @@ html, body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.2s ease;
 }
 .fw-body {
   flex: 1;
@@ -542,4 +630,7 @@ html, body {
   height: 8px;
   border-right: 2px solid rgba(255, 255, 255, 0.25);
   border-bottom: 2px solid rgba(255, 255, 255, 0.25);
+}
+.floating-window.is-fullscreen .fw-resize {
+  display: none;
 }

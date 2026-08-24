@@ -1,4 +1,4 @@
-const dockEl = document.getElementById('dock');
+ const dockEl = document.getElementById('dock');
 const clockEl = document.getElementById('clock');
 const appleMenuBtn = document.getElementById('appleMenuBtn');
 const appleDropdown = document.getElementById('appleDropdown');

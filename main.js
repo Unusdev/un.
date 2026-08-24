@@ -11,6 +11,7 @@ const { registerFileViewer, openFileViewer, isFileViewerOpen } = require("./modk
 const { registerDesktop, openDesktop } = require("./modkit/desktop/window");
 const { registerAnimeEditor, openAnimeEditor, isAnimeEditorOpen } = require("./modkit/animeeditor/window");
 const { openSSMaker, isSSMakerOpen } = require("./modkit/ssmaker/window");
+const { registerUnconfig } = require("./modkit/unconfig/window");
 
 let mainWindow;
 let menu;
@@ -207,6 +208,10 @@ app.whenReady().then(() => {
     }
   });
   registerAnimeEditor(ipcMain);
+  registerUnconfig(ipcMain, {
+    sndDir: path.join(__dirname, "app", "snd"),
+    cssFile: path.join(__dirname, "app", "css", "style.min.css")
+  });
   registerDesktop(ipcMain, {
     BrowserWindow,
     tools: [
@@ -230,6 +235,13 @@ app.whenReady().then(() => {
         icon: "spriteicon.png",
         launch: (BW) => openSSMaker(BW),
         isRunning: () => isSSMakerOpen()
+      },
+      {
+        id: "unconfig",
+        label: "Config",
+        icon: "unconfigicon.png"
+        // no launch/isRunning — unconfig only runs embedded in the
+        // Modkit Desktop dock, it doesn't open as a standalone window.
       }
       // add more tools here later, e.g.:
       // { id: "soundeditor", label: "Sound Editor", icon: "🎚️", launch: (BW) => openSoundEditor(BW), isRunning: () => isSoundEditorOpen() },

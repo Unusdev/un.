@@ -1,0 +1,195 @@
+:root {
+  --accent: #ffb545;
+  --bg: #1c1c1e;
+  --panel: rgba(255, 255, 255, 0.04);
+  --panel-border: rgba(255, 255, 255, 0.08);
+  --text: #f5f5f7;
+  --text-dim: rgba(245, 245, 247, 0.68);
+  --text-faint: rgba(245, 245, 247, 0.45);
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif;
+  --ok: #3ba78f;
+  --err: #f15a47;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-y: auto;
+}
+#app {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 28px 60px;
+}
+.app-header h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.app-sub {
+  margin: 0 0 28px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  padding: 20px 22px;
+  margin-bottom: 20px;
+}
+.card-head h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.card-head p {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+.card-body { display: flex; flex-direction: column; }
+
+/* ---- Menu music card ---- */
+.file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.file-label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ---- Background color card ---- */
+.color-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#colorPicker {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+#colorPicker::-webkit-color-swatch-wrapper { padding: 3px; }
+#colorPicker::-webkit-color-swatch { border: none; border-radius: 7px; }
+
+.hex-field {
+  display: flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 0 10px;
+  flex: 1;
+}
+.hex-prefix {
+  color: var(--text-faint);
+  font-size: 13px;
+  font-weight: 600;
+  margin-right: 2px;
+}
+#colorHex {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 10px 0;
+  text-transform: uppercase;
+  font-family: 'SF Mono', Menlo, monospace;
+}
+#colorHex.invalid { color: var(--err); }
+
+.swatch-preview {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  flex-shrink: 0;
+  background: #111;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.card-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+/* ---- Buttons & status ---- */
+.btn {
+  border: none;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 16px;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+  white-space: nowrap;
+}
+.btn:active { transform: scale(0.96); }
+.btn-primary {
+  background: var(--accent);
+  color: #2a1a00;
+}
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-dim);
+}
+.btn-ghost:hover { background: rgba(255, 255, 255, 0.14); }
+
+.status {
+  margin: 10px 0 0;
+  font-size: 12px;
+  min-height: 14px;
+  color: var(--text-faint);
+}
+.status.ok { color: var(--ok); }
+.status.err { color: var(--err); }

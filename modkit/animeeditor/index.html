@@ -17,6 +17,7 @@
   --color: #000000;
   --accent-soft: rgba(255, 122, 92, 0.14);
   --sprite-color: #5b9dff;
+  --xy-color: #4fd1c5;
   --audio-color: #e8c15a;
   --tween-color: #b98aff;
   --danger: #ff6b6b;
@@ -24,12 +25,20 @@
   --danger-border: rgba(224, 82, 82, 0.4);
   --mono: 'JetBrains Mono', 'Consolas', 'Menlo', monospace;
   --sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--text); font-family: var(--sans);
   display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  opacity: 0;
+  animation: appFadeIn 0.35s var(--ease-out) forwards;
+}
+@keyframes appFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -47,11 +56,12 @@ body {
 #previewCanvas { image-rendering: pixelated; border: 1px solid var(--border); background: #1c1a17; display: block; transform-origin: top left; border-radius: 8px; cursor: grab; }
 #previewCanvas.dragging { cursor: grabbing; }
 #editingTargetBar {
-  margin-top: 14px; display: flex; gap: 8px; align-items: center;
+  margin-top: 14px; display: flex; gap: 10px; align-items: center;
   background: var(--panel); padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
   font-size: 11px; color: var(--text-dim);
 }
-#selectedFrameLabel { font-weight: 700; color: var(--accent); }
+#editingTargetBar .sep { opacity: 0.35; }
+#selectedSpriteLabel, #selectedXyLabel { font-weight: 700; color: var(--accent); }
 
 /* ---- Resize handles ---- */
 .resizeHandle {
@@ -96,11 +106,21 @@ body {
 #playbackBar input[type=number] { width: 56px; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 5px; border-radius: 6px; }
 
 #sidePanel { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); overflow: hidden; }
-#sidePanelTabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-.panelTab { flex: 1; text-align: center; padding: 11px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); cursor: pointer; border-bottom: 2px solid transparent; }
+#sidePanelTabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; position: relative; }
+.tabPill {
+  position: absolute; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px 2px 0 0;
+  transition: transform 0.32s var(--ease-spring), width 0.32s var(--ease-spring);
+  pointer-events: none; width: 0;
+}
+.panelTab { flex: 1; text-align: center; padding: 11px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); cursor: pointer; border-bottom: 2px solid transparent; position: relative; z-index: 1; transition: color 0.2s var(--ease-out); }
 .panelTab:hover { color: var(--text); }
 .panelTab.active { color: var(--accent); border-bottom-color: var(--accent); }
 .panelTabContent { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.tabFadeIn { animation: tabFadeIn 0.22s var(--ease-out) both; }
 
 .section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .section h3 { margin: 0 0 10px 0; font-size: 11px; text-transform: uppercase; color: var(--text-dim); letter-spacing: 0.6px; font-weight: 700; }
@@ -119,9 +139,10 @@ body {
 button {
   background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 7px 12px; border-radius: 8px;
   cursor: pointer; font-size: 12px; font-family: var(--sans); font-weight: 500;
-  transition: transform 0.1s ease, background 0.15s ease;
+  transition: transform 0.15s var(--ease-spring), background 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
 }
 button:hover { background: var(--accent-soft); transform: translateY(-1px); }
+button:active { transform: translateY(0) scale(0.96); }
 button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 button.primary:hover { opacity: 0.9; }
@@ -141,6 +162,7 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
 .sliceModeTab {
   flex: 1; text-align: center; padding: 7px 4px; border-radius: 8px; cursor: pointer;
   font-size: 11px; font-weight: 700; border: 1.5px solid var(--border); color: var(--text-dim);
+  transition: background 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
 }
 .sliceModeTab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
@@ -151,7 +173,9 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
 .libFrame {
   flex-shrink: 0; width: 56px; height: 68px; border: 1.5px solid var(--border); border-radius: 6px;
   cursor: grab; position: relative; background: #1c1a17; overflow: hidden;
+  transition: transform 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
 }
+.libFrame:hover { transform: translateY(-3px); box-shadow: 0 6px 14px rgba(0,0,0,0.35); }
 .libFrame canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
 .libFrame.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .libFrameIdx { position: absolute; bottom: 2px; left: 3px; font-size: 9px; color: #fff; background: rgba(0,0,0,0.55); padding: 0 3px; border-radius: 3px; pointer-events: none; }
@@ -161,6 +185,7 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
   width: 100%; aspect-ratio: 1 / 1.1; max-height: 180px; border: 2px dashed var(--border); border-radius: 10px;
   background: #1c1a17; position: relative; display: flex; align-items: center; justify-content: center;
   overflow: hidden; margin-bottom: 10px;
+  transition: border-color 0.2s var(--ease-out), background 0.2s var(--ease-out);
 }
 #imageReplacerBox.dropTarget { border-color: var(--accent); background: var(--accent-soft); }
 #imageReplacerCanvas { image-rendering: pixelated; max-width: 100%; max-height: 100%; }
@@ -169,7 +194,7 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
   background: rgba(0,0,0,0.55); padding: 4px; pointer-events: none;
 }
 
-#timelineDock { height: 240px; min-height: 120px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); }
+#timelineDock { height: 280px; min-height: 140px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); }
 #timelineTop { padding: 8px 16px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--border); }
 #timelineTop label { font-size: 12px; color: var(--text-dim); }
 #timelineTop input[type=number] { width: 66px; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 5px; border-radius: 6px; }
@@ -182,18 +207,23 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
 #timelineRuler { flex: 1; height: 20px; position: relative; border-bottom: 1px solid var(--border); background: var(--panel-alt); }
 .trackRow { display: flex; }
 .trackLabel { width: 90px; font-size: 11px; font-weight: 600; padding: 8px 8px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); position: sticky; left: 0; z-index: 2; }
-.trackLabel.keyframes { color: var(--sprite-color); }
+.trackLabel.sprite { color: var(--sprite-color); cursor: pointer; transition: background 0.15s var(--ease-out); }
+.trackLabel.xy { color: var(--xy-color); cursor: pointer; transition: background 0.15s var(--ease-out); }
+.trackLabel.activeTrackLabel { background: rgba(255,255,255,0.06); box-shadow: inset 3px 0 0 var(--accent); }
 .trackLabel.audio { color: var(--audio-color); }
-.trackLane { flex: 1; height: 44px; position: relative; border-bottom: 1px solid var(--border-soft); }
+.trackLane { flex: 1; height: 44px; position: relative; border-bottom: 1px solid var(--border-soft); transition: background 0.2s var(--ease-out); }
 .trackLane.dropTarget { background: rgba(255, 122, 92, 0.12); }
 #waveformCanvas { display: block; }
 .keyDiamond {
   position: absolute; width: 13px; height: 13px; top: 15.5px;
   transform: translateX(-6.5px) rotate(45deg);
   border: 1.5px solid #17171a; cursor: grab; z-index: 2; box-shadow: 0 1px 3px rgba(0,0,0,0.45);
-  background: var(--sprite-color);
+  transition: transform 0.15s var(--ease-spring), background-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
 }
-.keyDiamond:active { cursor: grabbing; }
+.keyDiamond.spriteKey { background: var(--sprite-color); }
+.keyDiamond.xyKey { background: var(--xy-color); }
+.keyDiamond:hover { transform: translateX(-6.5px) rotate(45deg) scale(1.18); }
+.keyDiamond:active { cursor: grabbing; transition: background-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out); }
 .keyDiamond.selected { background: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft); }
 .keyDiamond.tweened { background: var(--tween-color) !important; box-shadow: 0 0 0 3px rgba(185,138,255,0.3); }
 .keyDiamond.tweened.selected { background: var(--accent) !important; }
@@ -215,6 +245,13 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
 }
 
 #statusBar { padding: 6px 16px; font-size: 11.5px; color: var(--text-dim); background: var(--panel); border-top: 1px solid var(--border); flex-shrink: 0; }
+
+@keyframes iconPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+.iconPulse { animation: iconPulse 0.25s var(--ease-spring); }
 </style>
 </head>
 <body>
@@ -223,6 +260,8 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
   <button id="newBtn">New</button>
   <button id="openJsonBtn">Open JSON</button>
   <button id="saveJsonBtn" class="primary">Save JSON</button>
+  <button id="updateJsonBtn" disabled>Update JSON</button>
+  <button id="replaceJsonBtn">Replace JSON...</button>
   <div class="spacer"></div>
   <button id="openSpriteBtn">Open Sprite Sheet</button>
   <button id="openAudioBtn">Open Audio</button>
@@ -234,7 +273,9 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
       <canvas id="previewCanvas" width="164" height="380"></canvas>
     </div>
     <div id="editingTargetBar">
-      Editing: <span id="selectedFrameLabel">none</span>
+      <span>Sprite: <span id="selectedSpriteLabel">none</span></span>
+      <span class="sep">|</span>
+      <span>XY: <span id="selectedXyLabel">none</span></span>
     </div>
   </div>
 
@@ -242,8 +283,9 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
 
   <div id="sidePanel">
     <div id="sidePanelTabs">
+      <div class="tabPill" id="sidePanelPill"></div>
       <div class="panelTab active" data-tab="sheet">Sprite Sheet</div>
-      <div class="panelTab" data-tab="spriteEdit">Sprite</div>
+      <div class="panelTab" data-tab="keyframes">Keyframes</div>
       <div class="panelTab" data-tab="character">Character</div>
     </div>
 
@@ -298,15 +340,23 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
       </div>
     </div>
 
-    <div class="panelTabContent" data-tab-content="spriteEdit" style="display:none;">
+    <div class="panelTabContent" data-tab-content="keyframes" style="display:none;">
       <div class="section">
-        <h3>Selected Keyframe</h3>
-        <div id="spriteEditEmpty" class="sliceHint">Select a keyframe on the timeline to edit it. Press K to add one at the playhead.</div>
-        <div id="spriteEditFields" style="display:none;">
+        <h3>Sprite Keyframe <span style="color:var(--sprite-color);">●</span></h3>
+        <div id="spriteKfEmpty" class="sliceHint">Select a sprite keyframe on the timeline to edit it. Click the Sprite track label, then press K to add one at the playhead.</div>
+        <div id="spriteKfFields" style="display:none;">
           <div id="imageReplacerBox">
             <canvas id="imageReplacerCanvas" width="164" height="223"></canvas>
             <div id="imageReplacerHint">Drag a frame from the Frame Library onto here to replace</div>
           </div>
+          <div class="sliceHint">Editing <span id="spriteKfFrameLabel"></span>. This only controls which image shows — it never affects position or tweening.</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>XY Keyframe <span style="color:var(--xy-color);">●</span></h3>
+        <div id="xyKfEmpty" class="sliceHint">Select an XY keyframe on the timeline to edit it. Click the XY track label, then press K to add one at the playhead.</div>
+        <div id="xyKfFields" style="display:none;">
           <div class="row"><label>Offset X</label><input type="number" id="propOffsetX" value="0"></div>
           <div class="row"><label>Offset Y</label><input type="number" id="propOffsetY" value="0"></div>
           <div class="row">
@@ -319,8 +369,8 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
               <option value="inout">Ease In-Out</option>
             </select>
           </div>
-          <div class="sliceHint">Tweening interpolates <b>Offset X/Y</b> between this keyframe and the next one. The sprite frame image itself does not blend — it snaps at this keyframe's frame.</div>
-          <div class="sliceHint">Editing <span id="spriteEditFrameLabel"></span>. Press Enter to commit offset changes.</div>
+          <div class="sliceHint">Tweening interpolates <b>Offset X/Y</b> between this keyframe and the next XY keyframe — independent of when the Sprite track changes image, so a head swap won't interrupt an in-progress move.</div>
+          <div class="sliceHint">Editing <span id="xyKfFrameLabel"></span>. Changes apply live as you type — Ctrl/Cmd+Z to undo.</div>
         </div>
       </div>
     </div>
@@ -388,8 +438,12 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
       </div>
     </div>
     <div class="trackRow">
-      <div class="trackLabel keyframes">Keyframes</div>
-      <div class="trackLane" id="laneKeyframes"></div>
+      <div class="trackLabel sprite" id="trackLabelSprite" title="Click to focus the Sprite track for K / Delete / Copy / Paste">Sprite</div>
+      <div class="trackLane" id="laneSprite"></div>
+    </div>
+    <div class="trackRow">
+      <div class="trackLabel xy" id="trackLabelXy" title="Click to focus the XY track for K / Delete / Copy / Paste">XY</div>
+      <div class="trackLane" id="laneXy"></div>
     </div>
   </div>
 </div>

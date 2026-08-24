@@ -2,20 +2,141 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<title>Game File Viewer</title>
+<title>Version Maker</title>
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="app">
-    <aside id="sidebar">
-      <div id="roots"></div>
-    </aside>
+    <header id="topbar">
+      <button id="backBtn" class="back-btn hidden">&larr; Back</button>
+      <div id="topbarTitle">Version Maker</div>
+    </header>
+
     <main id="main">
-      <div id="breadcrumb"></div>
-      <div id="pane">
-        <div id="list"></div>
-        <div id="preview"><div class="empty-state">Select a file to preview it here.</div></div>
-      </div>
+      <!-- ---------- Screen: version list ---------- -->
+      <section id="screen-versions" class="screen active">
+        <div id="versionEmpty" class="empty-state hidden">
+          <div class="empty-icon">&#128193;</div>
+          <div class="empty-title">No Version Available</div>
+          <div class="empty-sub">Add an <code>asset-v1</code> folder (or <code>asset-v2</code>, <code>asset-v3</code>&hellip;) inside <code>app/</code> to get started.</div>
+        </div>
+        <div id="versionGrid" class="version-grid"></div>
+      </section>
+
+      <!-- ---------- Screen: orbit menu (Polos / Misc / Config) ---------- -->
+      <section id="screen-orbit" class="screen">
+        <div id="orbitVersionLabel" class="orbit-version-label"></div>
+        <div id="orbitStage" class="orbit-stage">
+          <img id="orbitLogo" class="orbit-center" src="VersionLogo.png" alt="Version">
+
+          <div class="orbit-icon" id="orbitPolo" data-section="polos">
+            <div class="orbit-icon-inner"><img src="PoloSectionIcon.png" alt="Polos"></div>
+            <span class="orbit-label">Polos</span>
+          </div>
+          <div class="orbit-icon" id="orbitConfig" data-section="config">
+            <div class="orbit-icon-inner"><img src="ConfigIcon.png" alt="Config"></div>
+            <span class="orbit-label">Config</span>
+          </div>
+          <div class="orbit-icon" id="orbitMisc" data-section="misc">
+            <div class="orbit-icon-inner"><img src="MiscIcon.png" alt="Misc"></div>
+            <span class="orbit-label">Misc</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- Screen: Polos grid ---------- -->
+      <section id="screen-polos" class="screen">
+        <div class="polos-header">
+          <div id="polosVersionLabel" class="orbit-version-label"></div>
+          <h1 class="polos-title">Polos</h1>
+        </div>
+        <div id="polosGrid" class="polos-grid"></div>
+      </section>
+
+      <!-- ---------- Screen: single Polo editor ---------- -->
+      <section id="screen-polo-editor" class="screen">
+        <div class="polo-editor">
+          <div class="polo-editor-header">
+            <div class="polo-editor-index" id="editorIndexBadge"></div>
+            <div class="polo-editor-nameblock">
+              <input type="text" id="editorNameInput" class="editor-name-input" placeholder="Polo name" autocomplete="off" spellcheck="false">
+              <div class="editor-filename-preview" id="editorFilenamePreview"></div>
+            </div>
+            <button class="btn btn-primary" id="editorRenameBtn" disabled>Rename</button>
+          </div>
+          <p class="status" id="editorRenameStatus"></p>
+
+          <div class="editor-grid">
+            <div class="editor-card">
+              <h3>Color</h3>
+              <div class="color-row">
+                <input type="color" id="editorColorPicker">
+                <div class="hex-field">
+                  <span class="hex-prefix">#</span>
+                  <input type="text" id="editorColorHex" maxlength="6" spellcheck="false" autocomplete="off">
+                </div>
+              </div>
+              <p class="status" id="editorColorStatus"></p>
+            </div>
+
+            <div class="editor-card">
+              <h3>Sprite Sheet</h3>
+              <div class="editor-sprite-frame">
+                <img id="editorSpritePreview" class="editor-sprite-preview" alt="Sprite preview">
+              </div>
+              <div class="editor-sprite-meta" id="editorSpriteMeta"></div>
+              <button class="btn btn-primary" id="editorSpriteBtn">Import HD Sprite&hellip;</button>
+              <p class="status" id="editorSpriteStatus"></p>
+            </div>
+
+            <div class="editor-card" id="editorSoundCard">
+              <h3>Sound</h3>
+              <div id="editorSoundSlots"></div>
+            </div>
+
+            <div class="editor-card editor-card-wide">
+              <h3>Animation JSON</h3>
+              <div class="editor-toolbar">
+                <button class="btn btn-ghost" id="editorJsonReplaceBtn">Replace File&hellip;</button>
+                <button class="btn btn-primary" id="editorJsonSaveBtn" disabled>Save</button>
+                <span class="status" id="editorJsonStatus"></span>
+              </div>
+              <textarea id="editorJsonTextarea" class="editor-json-textarea" spellcheck="false"></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- Screen: Misc ---------- -->
+      <section id="screen-misc" class="screen">
+        <div class="polos-header">
+          <div id="miscVersionLabel" class="orbit-version-label"></div>
+          <h1 class="polos-title">Misc</h1>
+          <span class="status" id="miscStatus"></span>
+        </div>
+
+        <div class="misc-section">
+          <h2 class="misc-section-title">Images</h2>
+          <div id="miscImgGrid" class="misc-grid"></div>
+        </div>
+        <div class="misc-section">
+          <h2 class="misc-section-title">Splash Screens</h2>
+          <div id="miscSplashGrid" class="misc-grid"></div>
+        </div>
+        <div class="misc-section">
+          <h2 class="misc-section-title">Bonus Videos</h2>
+          <div id="miscVideoGrid" class="misc-grid"></div>
+        </div>
+      </section>
+
+      <!-- ---------- Screen: Config placeholder ---------- -->
+      <section id="screen-section" class="screen">
+        <div class="section-placeholder">
+          <div class="section-placeholder-title" id="sectionPlaceholderTitle"></div>
+          <p>This editor is coming in the next update.</p>
+          <button class="back-btn" id="sectionBackBtn">&larr; Back to menu</button>
+        </div>
+      </section>
     </main>
   </div>
   <script src="renderer.js"></script>

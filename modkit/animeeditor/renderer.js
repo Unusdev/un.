@@ -14,11 +14,16 @@ let totalFrames = 60;
 let pxPerFrame = 12;
 
 let tracks = {
-  keyframes: [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' }]
+  sprite: [{ frame: 0, x: 0, y: 0 }],
+  xy: [{ frame: 0, offsetX: 0, offsetY: 0, ease: 'none' }]
 };
 
-let selectedIndices = new Set();
-let primaryIndex = -1;
+let selection = {
+  sprite: { indices: new Set(), primary: -1 },
+  xy: { indices: new Set(), primary: -1 }
+};
+
+let activeTrack = 'xy';
 
 let keyClipboard = null;
 let playheadFrame = 0;
@@ -61,23 +66,28 @@ const timelineZoomLabel = document.getElementById('timelineZoomLabel');
 const propOffsetXInput = document.getElementById('propOffsetX');
 const propOffsetYInput = document.getElementById('propOffsetY');
 const propEaseInput = document.getElementById('propEase');
-const selectedFrameLabel = document.getElementById('selectedFrameLabel');
-const spriteEditFrameLabel = document.getElementById('spriteEditFrameLabel');
+const selectedSpriteLabel = document.getElementById('selectedSpriteLabel');
+const selectedXyLabel = document.getElementById('selectedXyLabel');
+const spriteKfFrameLabel = document.getElementById('spriteKfFrameLabel');
+const xyKfFrameLabel = document.getElementById('xyKfFrameLabel');
 const imageReplacerBox = document.getElementById('imageReplacerBox');
 const imageReplacerCanvas = document.getElementById('imageReplacerCanvas');
 
-let editingSpriteX = 0;
-let editingSpriteY = 0;
 let keyframeDrag = null;
 
 let undoStack = [];
 let redoStack = [];
 
-const spriteEditEmpty = document.getElementById('spriteEditEmpty');
-const spriteEditFields = document.getElementById('spriteEditFields');
+const spriteKfEmpty = document.getElementById('spriteKfEmpty');
+const spriteKfFields = document.getElementById('spriteKfFields');
+const xyKfEmpty = document.getElementById('xyKfEmpty');
+const xyKfFields = document.getElementById('xyKfFields');
 
-const laneKeyframes = document.getElementById('laneKeyframes');
+const laneSprite = document.getElementById('laneSprite');
+const laneXy = document.getElementById('laneXy');
 const laneAudio = document.getElementById('laneAudio');
+const trackLabelSprite = document.getElementById('trackLabelSprite');
+const trackLabelXy = document.getElementById('trackLabelXy');
 const timelineRuler = document.getElementById('timelineRuler');
 const waveformCanvas = document.getElementById('waveformCanvas');
 
@@ -90,8 +100,21 @@ const playPauseBtn = document.getElementById('playPauseBtn');
 const audioFileLabel = document.getElementById('audioFileLabel');
 const audioVolumeInput = document.getElementById('audioVolume');
 const clearAudioBtn = document.getElementById('clearAudioBtn');
+const updateJsonBtn = document.getElementById('updateJsonBtn');
+
+const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+const modKeyLabel = isMac ? 'Cmd' : 'Ctrl';
+
+function isModKey(e) { return e.ctrlKey || e.metaKey; }
 
 function setStatus(msg) { statusBar.textContent = msg; }
+
+function refreshUpdateJsonBtn() {
+  updateJsonBtn.disabled = !sourceJsonPath;
+  updateJsonBtn.title = sourceJsonPath
+    ? `Overwrite ${sourceJsonPath} directly with the current animation — no dialog.`
+    : 'Open or save a JSON file first, then this will overwrite it directly.';
+}
 
 function getFps() {
   const v = Number(fpsInput.value);
@@ -107,12 +130,18 @@ function syncCharacterFromInputs() {
   totalFrames = Math.max(1, Number(totalFramesInput.value) || 60);
 }
 
-function sortKeyframes() {
-  tracks.keyframes.sort((a, b) => a.frame - b.frame);
+function keysFor(track) { return tracks[track]; }
+function selFor(track) { return selection[track]; }
+function laneElFor(track) { return track === 'sprite' ? laneSprite : laneXy; }
+function trackLabelName(track) { return track === 'sprite' ? 'sprite' : 'XY'; }
+function defaultKeysFor(track) {
+  return track === 'sprite'
+    ? [{ frame: 0, x: 0, y: 0 }]
+    : [{ frame: 0, offsetX: 0, offsetY: 0, ease: 'none' }];
 }
+function sortKeysBy(track) { tracks[track].sort((a, b) => a.frame - b.frame); }
 
-function sampleStepIndex(frame) {
-  const keys = tracks.keyframes;
+function sampleStepIndexIn(keys, frame) {
   if (keys.length === 0) return -1;
   let activeIdx = 0;
   for (let i = 0; i < keys.length; i++) {
@@ -121,9 +150,9 @@ function sampleStepIndex(frame) {
   return activeIdx;
 }
 
-function sampleStep(frame) {
-  const idx = sampleStepIndex(frame);
-  return idx === -1 ? null : tracks.keyframes[idx];
+function sampleStep(track, frame) {
+  const idx = sampleStepIndexIn(keysFor(track), frame);
+  return idx === -1 ? null : keysFor(track)[idx];
 }
 
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -138,27 +167,36 @@ function applyEasing(mode, t) {
   }
 }
 
-function resolveFrame(frame) {
-  const keys = tracks.keyframes;
-  const idx = sampleStepIndex(frame);
-  if (idx === -1) return { x: 0, y: 0, offsetX: 0, offsetY: 0 };
+function resolveSpriteFrame(frame) {
+  const idx = sampleStepIndexIn(tracks.sprite, frame);
+  if (idx === -1) return { x: 0, y: 0 };
+  const active = tracks.sprite[idx];
+  return { x: active.x, y: active.y };
+}
+
+function resolveXyFrame(frame) {
+  const keys = tracks.xy;
+  const idx = sampleStepIndexIn(keys, frame);
+  if (idx === -1) return { offsetX: 0, offsetY: 0 };
   const active = keys[idx];
   const next = keys[idx + 1];
   if (!next || !active.ease || active.ease === 'none') {
-    return { x: active.x, y: active.y, offsetX: active.offsetX, offsetY: active.offsetY };
+    return { offsetX: active.offsetX, offsetY: active.offsetY };
   }
   const span = next.frame - active.frame;
-  if (span <= 0) {
-    return { x: active.x, y: active.y, offsetX: active.offsetX, offsetY: active.offsetY };
-  }
+  if (span <= 0) return { offsetX: active.offsetX, offsetY: active.offsetY };
   const t = Math.max(0, Math.min(1, (frame - active.frame) / span));
   const et = applyEasing(active.ease, t);
   return {
-    x: active.x,
-    y: active.y,
     offsetX: lerp(active.offsetX, next.offsetX, et),
     offsetY: lerp(active.offsetY, next.offsetY, et)
   };
+}
+
+function resolveFrame(frame) {
+  const sprite = resolveSpriteFrame(frame);
+  const xy = resolveXyFrame(frame);
+  return { x: sprite.x, y: sprite.y, offsetX: xy.offsetX, offsetY: xy.offsetY };
 }
 
 function drawSheet() {
@@ -225,70 +263,87 @@ function frameFromRulerEvent(e) {
   return Math.max(0, Math.min(totalFrames - 1, Math.round(x / pxPerFrame)));
 }
 
-function renderKeyframeLane() {
-  laneKeyframes.style.width = laneWidth() + 'px';
-  laneKeyframes.innerHTML = '';
-  const keys = tracks.keyframes;
+function setActiveTrack(track) {
+  activeTrack = track;
+  trackLabelSprite.classList.toggle('activeTrackLabel', track === 'sprite');
+  trackLabelXy.classList.toggle('activeTrackLabel', track === 'xy');
+}
+trackLabelSprite.addEventListener('click', () => setActiveTrack('sprite'));
+trackLabelXy.addEventListener('click', () => setActiveTrack('xy'));
 
-  // Tween connectors (drawn first, so diamonds sit above them)
-  keys.forEach((k, idx) => {
-    const next = keys[idx + 1];
-    if (next && k.ease && k.ease !== 'none') {
-      const line = document.createElement('div');
-      line.className = 'tweenConnector';
-      line.style.left = (k.frame * pxPerFrame) + 'px';
-      line.style.width = ((next.frame - k.frame) * pxPerFrame) + 'px';
-      laneKeyframes.appendChild(line);
-    }
-  });
+function renderKeyLane(track) {
+  const laneEl = laneElFor(track);
+  laneEl.style.width = laneWidth() + 'px';
+  laneEl.innerHTML = '';
+  const keys = keysFor(track);
+  const sel = selFor(track);
+
+  if (track === 'xy') {
+    keys.forEach((k, idx) => {
+      const next = keys[idx + 1];
+      if (next && k.ease && k.ease !== 'none') {
+        const line = document.createElement('div');
+        line.className = 'tweenConnector';
+        line.style.left = (k.frame * pxPerFrame) + 'px';
+        line.style.width = ((next.frame - k.frame) * pxPerFrame) + 'px';
+        laneEl.appendChild(line);
+      }
+    });
+  }
 
   keys.forEach((k, idx) => {
-    const isTweened = Boolean(k.ease && k.ease !== 'none');
+    const isTweened = track === 'xy' && Boolean(k.ease && k.ease !== 'none');
     const dia = document.createElement('div');
-    dia.className = 'keyDiamond'
-      + (selectedIndices.has(idx) ? ' selected' : '')
+    dia.className = 'keyDiamond ' + (track === 'sprite' ? 'spriteKey' : 'xyKey')
+      + (sel.indices.has(idx) ? ' selected' : '')
       + (isTweened ? ' tweened' : '');
     dia.style.left = (k.frame * pxPerFrame) + 'px';
-    dia.title = `frame ${k.frame}${isTweened ? ` — tween: ${k.ease}` : ''}`;
+    dia.title = track === 'sprite'
+      ? `sprite frame ${k.frame} — (${k.x}, ${k.y})`
+      : `xy frame ${k.frame}${isTweened ? ` — tween: ${k.ease}` : ''}`;
     dia.dataset.kfIndex = idx;
     dia.addEventListener('mousedown', (e) => {
       e.stopPropagation();
+      setActiveTrack(track);
       const additive = e.shiftKey || e.ctrlKey || e.metaKey;
       if (additive) {
-        selectKeyframe(idx, true);
-      } else if (!selectedIndices.has(idx)) {
-        selectKeyframe(idx, false);
+        selectKeyframe(track, idx, true);
+      } else if (!sel.indices.has(idx)) {
+        selectKeyframe(track, idx, false);
       }
-      const dragIndices = [...selectedIndices];
-      const dragKeys = dragIndices.map(i => tracks.keyframes[i]);
+      const items = [];
+      ['sprite', 'xy'].forEach(t => {
+        selFor(t).indices.forEach(i => {
+          items.push({ track: t, idx: i, origFrame: keysFor(t)[i].frame });
+        });
+      });
       keyframeDrag = {
-        keys: dragKeys,
-        startIndices: dragIndices,
-        originalFrames: dragKeys.map(k2 => k2.frame),
+        items,
         startClientX: e.clientX,
         deltaFrames: 0,
         moved: false,
+        clickTrack: track,
         clickIdx: idx,
         additive
       };
       e.preventDefault();
     });
-    laneKeyframes.appendChild(dia);
+    laneEl.appendChild(dia);
   });
 
   const ph = document.createElement('div');
   ph.className = 'playhead';
-  ph.id = 'playhead-keyframes';
+  ph.id = 'playhead-' + track;
   ph.style.left = (playheadFrame * pxPerFrame) + 'px';
-  laneKeyframes.appendChild(ph);
+  laneEl.appendChild(ph);
 }
 
 function previewKeyframeDrag(deltaFrames) {
   keyframeDrag.deltaFrames = deltaFrames;
-  keyframeDrag.startIndices.forEach((idx, i) => {
-    const origFrame = keyframeDrag.originalFrames[i];
-    const newFrame = Math.max(0, Math.min(totalFrames - 1, origFrame + deltaFrames));
-    const dia = laneKeyframes.querySelector(`.keyDiamond[data-kf-index="${idx}"]`);
+  keyframeDrag.items.forEach(item => {
+    const newFrame = Math.max(0, Math.min(totalFrames - 1, item.origFrame + deltaFrames));
+    const laneEl = laneElFor(item.track);
+    const dia = laneEl.querySelector(`.keyDiamond[data-kf-index="${item.idx}"]`);
     if (dia) dia.style.left = (newFrame * pxPerFrame) + 'px';
   });
 }
@@ -308,33 +363,47 @@ window.addEventListener('mouseup', () => {
   keyframeDrag = null;
 
   if (!drag.moved) {
-    if (!drag.additive && selectedIndices.size > 1) {
-      selectKeyframe(drag.clickIdx, false);
+    const totalSelected = selFor('sprite').indices.size + selFor('xy').indices.size;
+    if (!drag.additive && totalSelected > 1) {
+      selectKeyframe(drag.clickTrack, drag.clickIdx, false);
+      return;
     }
-    renderKeyframeLane();
+    renderKeyLane('sprite');
+    renderKeyLane('xy');
     return;
   }
 
   const deltaFrames = drag.deltaFrames;
-  if (deltaFrames === 0) { renderKeyframeLane(); return; }
+  if (deltaFrames === 0) { renderKeyLane('sprite'); renderKeyLane('xy'); return; }
 
   pushUndo();
-  const keys = tracks.keyframes;
-  const newFrames = drag.keys.map((k, i) => Math.max(0, Math.min(totalFrames - 1, drag.originalFrames[i] + deltaFrames)));
 
-  newFrames.forEach(nf => {
-    const collideIdx = keys.findIndex(k => k.frame === nf && !drag.keys.includes(k));
-    if (collideIdx !== -1) keys.splice(collideIdx, 1);
+  const byTrack = { sprite: [], xy: [] };
+  drag.items.forEach(item => byTrack[item.track].push(item));
+
+  ['sprite', 'xy'].forEach(track => {
+    const items = byTrack[track];
+    if (!items.length) return;
+    const keys = keysFor(track);
+    const movingKeys = items.map(item => keys[item.idx]);
+    const newFrames = items.map(item => Math.max(0, Math.min(totalFrames - 1, item.origFrame + deltaFrames)));
+
+    newFrames.forEach(nf => {
+      const collideIdx = keys.findIndex(k => k.frame === nf && !movingKeys.includes(k));
+      if (collideIdx !== -1) keys.splice(collideIdx, 1);
+    });
+
+    movingKeys.forEach((k, i) => { k.frame = newFrames[i]; });
+    sortKeysBy(track);
+
+    const sel = selFor(track);
+    sel.indices = new Set(movingKeys.map(k => keys.indexOf(k)));
+    sel.primary = sel.indices.size ? [...sel.indices][sel.indices.size - 1] : -1;
   });
 
-  drag.keys.forEach((k, i) => { k.frame = newFrames[i]; });
-  sortKeyframes();
-
-  selectedIndices = new Set(drag.keys.map(k => keys.indexOf(k)));
-  primaryIndex = selectedIndices.size ? [...selectedIndices][selectedIndices.size - 1] : -1;
   refreshSelectionUI();
   drawPreviewFrame(playheadFrame);
-  setStatus(`Moved ${drag.keys.length} keyframe(s) by ${deltaFrames} frame(s).`);
+  setStatus(`Moved ${drag.items.length} keyframe(s) by ${deltaFrames} frame(s).`);
 });
 
 function ensureAudioPlayhead() {
@@ -354,14 +423,17 @@ function renderTimeline() {
   renderRuler();
   layoutAudioLane();
   drawWaveform();
-  renderKeyframeLane();
+  renderKeyLane('sprite');
+  renderKeyLane('xy');
+
+  updatePlayheadPositions();
 }
 
 function updatePlayheadPositions() {
   const left = (playheadFrame * pxPerFrame) + 'px';
   const handle = document.getElementById('rulerPlayheadHandle');
   if (handle) handle.style.left = left;
-  ['keyframes', 'audio'].forEach(t => {
+  ['sprite', 'xy', 'audio'].forEach(t => {
     const el = document.getElementById('playhead-' + t);
     if (el) el.style.left = left;
   });
@@ -433,12 +505,15 @@ function drawWaveform() {
 }
 
 function currentFieldValues() {
-  return {
-    x: editingSpriteX,
-    y: editingSpriteY,
-    offsetX: Number(propOffsetXInput.value) || 0,
-    offsetY: Number(propOffsetYInput.value) || 0
-  };
+  const spriteSel = selFor('sprite');
+  const xySel = selFor('xy');
+  const spritePart = (spriteSel.primary >= 0 && tracks.sprite[spriteSel.primary])
+    ? { x: tracks.sprite[spriteSel.primary].x, y: tracks.sprite[spriteSel.primary].y }
+    : resolveSpriteFrame(playheadFrame);
+  const xyPart = (xySel.primary >= 0 && tracks.xy[xySel.primary])
+    ? { offsetX: Number(propOffsetXInput.value) || 0, offsetY: Number(propOffsetYInput.value) || 0 }
+    : resolveXyFrame(playheadFrame);
+  return { x: spritePart.x, y: spritePart.y, offsetX: xyPart.offsetX, offsetY: xyPart.offsetY };
 }
 
 function renderImageReplacerPreview() {
@@ -448,9 +523,12 @@ function renderImageReplacerPreview() {
   imageReplacerCanvas.height = h;
   const ctx = imageReplacerCanvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
-  if (spriteImg) {
-    ctx.drawImage(spriteImg, editingSpriteX, editingSpriteY, w, h, 0, 0, w, h);
-  }
+  if (!spriteImg) return;
+  const spriteSel = selFor('sprite');
+  const src = (spriteSel.primary >= 0 && tracks.sprite[spriteSel.primary])
+    ? tracks.sprite[spriteSel.primary]
+    : resolveSpriteFrame(playheadFrame);
+  ctx.drawImage(spriteImg, src.x, src.y, w, h, 0, 0, w, h);
 }
 
 function paintCanvas(r) {
@@ -475,200 +553,289 @@ function renderPreview() {
 }
 
 function pushUndo() {
-  undoStack.push(JSON.parse(JSON.stringify(tracks.keyframes)));
+  undoStack.push(JSON.parse(JSON.stringify(tracks)));
   if (undoStack.length > 100) undoStack.shift();
   redoStack = [];
 }
 
 function performUndo() {
   if (undoStack.length === 0) { setStatus('Nothing to undo.'); return; }
-  redoStack.push(JSON.parse(JSON.stringify(tracks.keyframes)));
-  tracks.keyframes = undoStack.pop();
-  clearSelection();
+  redoStack.push(JSON.parse(JSON.stringify(tracks)));
+  tracks = undoStack.pop();
+  clearAllSelections();
   drawPreviewFrame(playheadFrame);
   setStatus('Undid last change.');
 }
 
 function performRedo() {
   if (redoStack.length === 0) { setStatus('Nothing to redo.'); return; }
-  undoStack.push(JSON.parse(JSON.stringify(tracks.keyframes)));
-  tracks.keyframes = redoStack.pop();
-  clearSelection();
+  undoStack.push(JSON.parse(JSON.stringify(tracks)));
+  tracks = redoStack.pop();
+  clearAllSelections();
   drawPreviewFrame(playheadFrame);
   setStatus('Redid last change.');
 }
 
 function addKeyframeAtPlayhead() {
+  const track = activeTrack;
   const frame = playheadFrame;
-  const keys = tracks.keyframes;
+  const keys = keysFor(track);
   const existingIdx = keys.findIndex(k => k.frame === frame);
 
   if (existingIdx !== -1) {
-    selectKeyframe(existingIdx);
-    setStatus(`A keyframe already exists at frame ${frame} — selected it.`);
+    selectKeyframe(track, existingIdx);
+    setStatus(`A ${trackLabelName(track)} keyframe already exists at frame ${frame} — selected it.`);
     return;
   }
 
   pushUndo();
-  const held = sampleStep(frame);
-  keys.push({
-    frame,
-    x: held ? held.x : 0,
-    y: held ? held.y : 0,
-    offsetX: held ? held.offsetX : 0,
-    offsetY: held ? held.offsetY : 0,
-    ease: 'none'
-  });
-  sortKeyframes();
+  const held = sampleStep(track, frame);
+  if (track === 'sprite') {
+    keys.push({ frame, x: held ? held.x : 0, y: held ? held.y : 0 });
+  } else {
+    keys.push({ frame, offsetX: held ? held.offsetX : 0, offsetY: held ? held.offsetY : 0, ease: 'none' });
+  }
+  sortKeysBy(track);
   const idx = keys.findIndex(k => k.frame === frame);
-  selectKeyframe(idx);
-  setStatus(`Added keyframe at frame ${frame}.`);
-}
-
-function commitKeyframeEdit() {
-  if (primaryIndex < 0 || !tracks.keyframes[primaryIndex]) {
-    setStatus('No keyframe selected — press K to add one at the playhead.');
-    return;
-  }
-  const k = tracks.keyframes[primaryIndex];
-  const offsetX = Number(propOffsetXInput.value) || 0;
-  const offsetY = Number(propOffsetYInput.value) || 0;
-  if (k.offsetX === offsetX && k.offsetY === offsetY && k.x === editingSpriteX && k.y === editingSpriteY) {
-    setStatus(`No changes to commit for frame ${k.frame}.`);
-    return;
-  }
-  pushUndo();
-  k.x = editingSpriteX;
-  k.y = editingSpriteY;
-  k.offsetX = offsetX;
-  k.offsetY = offsetY;
-  setStatus(`Updated keyframe at frame ${k.frame}.`);
-  renderKeyframeLane();
-  renderPreview();
+  selectKeyframe(track, idx);
+  setStatus(`Added ${trackLabelName(track)} keyframe at frame ${frame}.`);
 }
 
 function switchPanelTab(name) {
   document.querySelectorAll('.panelTab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.panelTabContent').forEach(c => {
-    c.style.display = (c.dataset.tabContent === name) ? '' : 'none';
+    const show = c.dataset.tabContent === name;
+    if (show) {
+      c.style.display = '';
+      c.classList.remove('tabFadeIn');
+      void c.offsetWidth;
+      c.classList.add('tabFadeIn');
+    } else {
+      c.style.display = 'none';
+    }
   });
+  positionSidePanelPill();
 }
 
-function selectKeyframe(idx, additive = false) {
+function positionSidePanelPill() {
+  const container = document.getElementById('sidePanelTabs');
+  const pill = document.getElementById('sidePanelPill');
+  const active = container && container.querySelector('.panelTab.active');
+  if (!container || !pill || !active) return;
+  const cRect = container.getBoundingClientRect();
+  const aRect = active.getBoundingClientRect();
+  pill.style.width = aRect.width + 'px';
+  pill.style.transform = `translateX(${aRect.left - cRect.left}px)`;
+}
+window.addEventListener('resize', positionSidePanelPill);
+
+function pulseIcon(el) {
+  if (!el) return;
+  el.classList.remove('iconPulse');
+  void el.offsetWidth;
+  el.classList.add('iconPulse');
+}
+
+function selectKeyframe(track, idx, additive = false) {
+  setActiveTrack(track);
+  if (!additive) {
+
+    const other = track === 'sprite' ? 'xy' : 'sprite';
+    const otherSel = selFor(other);
+    otherSel.indices = new Set();
+    otherSel.primary = -1;
+  }
+  const sel = selFor(track);
   if (additive) {
-    if (selectedIndices.has(idx)) selectedIndices.delete(idx);
-    else selectedIndices.add(idx);
-    primaryIndex = selectedIndices.has(idx) ? idx : ([...selectedIndices].pop() ?? -1);
+    if (sel.indices.has(idx)) sel.indices.delete(idx);
+    else sel.indices.add(idx);
+    sel.primary = sel.indices.has(idx) ? idx : ([...sel.indices].pop() ?? -1);
   } else {
-    selectedIndices = new Set([idx]);
-    primaryIndex = idx;
+    sel.indices = new Set([idx]);
+    sel.primary = idx;
   }
   refreshSelectionUI();
 }
 
-function clearSelection() {
-  selectedIndices = new Set();
-  primaryIndex = -1;
+function clearSelection(track) {
+  const sel = selFor(track);
+  sel.indices = new Set();
+  sel.primary = -1;
+  refreshSelectionUI();
+}
+
+function clearAllSelections() {
+  ['sprite', 'xy'].forEach(t => { const s = selFor(t); s.indices = new Set(); s.primary = -1; });
   refreshSelectionUI();
 }
 
 function refreshSelectionUI() {
-  if (primaryIndex >= 0 && tracks.keyframes[primaryIndex]) {
-    const k = tracks.keyframes[primaryIndex];
-    editingSpriteX = k.x;
-    editingSpriteY = k.y;
+  const spriteSel = selFor('sprite');
+  if (spriteSel.primary >= 0 && tracks.sprite[spriteSel.primary]) {
+    const k = tracks.sprite[spriteSel.primary];
+    const label = spriteSel.indices.size > 1
+      ? `${spriteSel.indices.size} sprite keyframes selected (editing frame ${k.frame})`
+      : `sprite keyframe @ frame ${k.frame}`;
+    selectedSpriteLabel.textContent = label;
+    spriteKfFrameLabel.textContent = label;
+    spriteKfEmpty.style.display = 'none';
+    spriteKfFields.style.display = '';
+  } else {
+    selectedSpriteLabel.textContent = 'none';
+    spriteKfEmpty.style.display = '';
+    spriteKfFields.style.display = 'none';
+  }
+
+  const xySel = selFor('xy');
+  if (xySel.primary >= 0 && tracks.xy[xySel.primary]) {
+    const k = tracks.xy[xySel.primary];
     propOffsetXInput.value = k.offsetX;
     propOffsetYInput.value = k.offsetY;
     propEaseInput.value = k.ease || 'none';
-    const label = selectedIndices.size > 1
-      ? `${selectedIndices.size} keyframes selected (editing frame ${k.frame})`
-      : `keyframe @ frame ${k.frame}`;
-    selectedFrameLabel.textContent = label;
-    spriteEditFrameLabel.textContent = label;
-    spriteEditEmpty.style.display = 'none';
-    spriteEditFields.style.display = '';
-    renderKeyframeLane();
-    renderPreview();
-    renderImageReplacerPreview();
-    switchPanelTab('spriteEdit');
+    const label = xySel.indices.size > 1
+      ? `${xySel.indices.size} XY keyframes selected (editing frame ${k.frame})`
+      : `XY keyframe @ frame ${k.frame}`;
+    selectedXyLabel.textContent = label;
+    xyKfFrameLabel.textContent = label;
+    xyKfEmpty.style.display = 'none';
+    xyKfFields.style.display = '';
   } else {
-    selectedFrameLabel.textContent = 'none';
-    spriteEditEmpty.style.display = '';
-    spriteEditFields.style.display = 'none';
-    renderKeyframeLane();
-    drawPreviewFrame(playheadFrame);
+    selectedXyLabel.textContent = 'none';
+    xyKfEmpty.style.display = '';
+    xyKfFields.style.display = 'none';
+  }
+
+  renderKeyLane('sprite');
+  renderKeyLane('xy');
+  renderPreview();
+  renderImageReplacerPreview();
+  if (spriteSel.primary >= 0 || xySel.primary >= 0) {
+    switchPanelTab('keyframes');
   }
 }
 
+let offsetEditUndoPushed = false;
 [propOffsetXInput, propOffsetYInput].forEach(inp => {
-  inp.addEventListener('input', () => renderPreview());
+  inp.addEventListener('focus', () => { offsetEditUndoPushed = false; });
+  inp.addEventListener('blur', () => { offsetEditUndoPushed = false; });
+  inp.addEventListener('input', () => {
+    const sel = selFor('xy');
+    const k = tracks.xy[sel.primary];
+    if (k) {
+      if (!offsetEditUndoPushed) { pushUndo(); offsetEditUndoPushed = true; }
+      k.offsetX = Number(propOffsetXInput.value) || 0;
+      k.offsetY = Number(propOffsetYInput.value) || 0;
+      renderKeyLane('xy');
+    }
+    renderPreview();
+  });
 });
 
 propEaseInput.addEventListener('change', () => {
-  if (primaryIndex < 0 || !tracks.keyframes[primaryIndex]) return;
+  const sel = selFor('xy');
+  if (sel.primary < 0 || !tracks.xy[sel.primary]) return;
   pushUndo();
-  tracks.keyframes[primaryIndex].ease = propEaseInput.value;
-  const k = tracks.keyframes[primaryIndex];
-  renderKeyframeLane();
+  tracks.xy[sel.primary].ease = propEaseInput.value;
+  const k = tracks.xy[sel.primary];
+  renderKeyLane('xy');
   drawPreviewFrame(playheadFrame);
   setStatus(propEaseInput.value === 'none'
-    ? `Tweening disabled for keyframe at frame ${k.frame}.`
-    : `Tween set to "${propEaseInput.value}" for keyframe at frame ${k.frame} → next keyframe.`);
+    ? `Tweening disabled for XY keyframe at frame ${k.frame}.`
+    : `Tween set to "${propEaseInput.value}" for XY keyframe at frame ${k.frame} → next XY keyframe.`);
 });
 
 function deleteSelectedKeys() {
-  if (selectedIndices.size === 0) { setStatus('No keyframe selected.'); return; }
-  pushUndo();
-  const keys = tracks.keyframes;
-  const count = selectedIndices.size;
-  const remaining = keys.length - count;
-
-  if (remaining < 1) {
-    tracks.keyframes = [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' }];
-  } else {
-    const sortedDesc = [...selectedIndices].sort((a, b) => b - a);
-    sortedDesc.forEach(i => keys.splice(i, 1));
+  const spriteSel = selFor('sprite');
+  const xySel = selFor('xy');
+  if (spriteSel.indices.size === 0 && xySel.indices.size === 0) {
+    setStatus('No keyframe selected.');
+    return;
   }
-  selectedIndices = new Set();
-  primaryIndex = -1;
+  pushUndo();
+  const parts = [];
+
+  ['sprite', 'xy'].forEach(track => {
+    const sel = selFor(track);
+    if (sel.indices.size === 0) return;
+    const keys = keysFor(track);
+    const count = sel.indices.size;
+    const remaining = keys.length - count;
+
+    if (remaining < 1) {
+      tracks[track] = defaultKeysFor(track);
+    } else {
+      const sortedDesc = [...sel.indices].sort((a, b) => b - a);
+      sortedDesc.forEach(i => keys.splice(i, 1));
+    }
+    sel.indices = new Set();
+    sel.primary = -1;
+    parts.push(`${count} ${trackLabelName(track)}`);
+  });
+
   refreshSelectionUI();
   drawPreviewFrame(playheadFrame);
-  setStatus(remaining < 1
-    ? 'Deleted all keyframes — reset to a single default keyframe at frame 0.'
-    : `Deleted ${count} keyframe(s).`);
+  setStatus(`Deleted ${parts.join(' + ')} keyframe(s).`);
 }
 
 function copySelectedKeys() {
-  if (selectedIndices.size === 0) { setStatus('No keyframe(s) selected to copy.'); return; }
-  const keys = [...selectedIndices].map(i => tracks.keyframes[i]).sort((a, b) => a.frame - b.frame);
-  const baseFrame = keys[0].frame;
-  keyClipboard = keys.map(k => ({
-    frameOffset: k.frame - baseFrame, x: k.x, y: k.y, offsetX: k.offsetX, offsetY: k.offsetY, ease: k.ease || 'none'
-  }));
-  setStatus(`Copied ${keyClipboard.length} keyframe(s). Move the playhead and press Ctrl+V to paste.`);
+  const spriteSel = selFor('sprite');
+  const xySel = selFor('xy');
+  const clip = {};
+  const parts = [];
+
+  if (spriteSel.indices.size > 0) {
+    const keys = [...spriteSel.indices].map(i => tracks.sprite[i]).sort((a, b) => a.frame - b.frame);
+    const baseFrame = keys[0].frame;
+    clip.sprite = keys.map(k => ({ frameOffset: k.frame - baseFrame, x: k.x, y: k.y }));
+    parts.push(`${clip.sprite.length} sprite`);
+  }
+  if (xySel.indices.size > 0) {
+    const keys = [...xySel.indices].map(i => tracks.xy[i]).sort((a, b) => a.frame - b.frame);
+    const baseFrame = keys[0].frame;
+    clip.xy = keys.map(k => ({ frameOffset: k.frame - baseFrame, offsetX: k.offsetX, offsetY: k.offsetY, ease: k.ease || 'none' }));
+    parts.push(`${clip.xy.length} XY`);
+  }
+
+  if (!parts.length) { setStatus('No keyframe(s) selected to copy.'); return; }
+  keyClipboard = clip;
+  setStatus(`Copied ${parts.join(' + ')} keyframe(s). Move the playhead and press ${modKeyLabel}+V to paste.`);
 }
 
 function pasteKeysAtPlayhead() {
-  if (!keyClipboard || keyClipboard.length === 0) { setStatus('Clipboard is empty — copy keyframe(s) first (Ctrl+C).'); return; }
+  if (!keyClipboard || (!keyClipboard.sprite && !keyClipboard.xy)) {
+    setStatus(`Clipboard is empty — copy keyframe(s) first (${modKeyLabel}+C).`);
+    return;
+  }
   pushUndo();
-  const keys = tracks.keyframes;
-  const pastedFrames = new Set();
+  const parts = [];
 
-  keyClipboard.forEach(c => {
-    const frame = Math.max(0, Math.min(totalFrames - 1, playheadFrame + c.frameOffset));
-    pastedFrames.add(frame);
-    let idx = keys.findIndex(k => k.frame === frame);
-    const entry = { frame, x: c.x, y: c.y, offsetX: c.offsetX, offsetY: c.offsetY, ease: c.ease || 'none' };
-    if (idx === -1) keys.push(entry); else keys[idx] = entry;
+  ['sprite', 'xy'].forEach(track => {
+    const entries = keyClipboard[track];
+    if (!entries || !entries.length) return;
+    const keys = keysFor(track);
+    const pastedFrames = new Set();
+
+    entries.forEach(c => {
+      const frame = Math.max(0, Math.min(totalFrames - 1, playheadFrame + c.frameOffset));
+      pastedFrames.add(frame);
+      const idx = keys.findIndex(k => k.frame === frame);
+      const entry = track === 'sprite'
+        ? { frame, x: c.x, y: c.y }
+        : { frame, offsetX: c.offsetX, offsetY: c.offsetY, ease: c.ease || 'none' };
+      if (idx === -1) keys.push(entry); else keys[idx] = entry;
+    });
+    sortKeysBy(track);
+
+    const sel = selFor(track);
+    sel.indices = new Set();
+    keys.forEach((k, i) => { if (pastedFrames.has(k.frame)) sel.indices.add(i); });
+    sel.primary = sel.indices.size ? [...sel.indices][0] : -1;
+    parts.push(`${entries.length} ${trackLabelName(track)}`);
   });
-  sortKeyframes();
 
-  selectedIndices = new Set();
-  keys.forEach((k, i) => { if (pastedFrames.has(k.frame)) selectedIndices.add(i); });
-  primaryIndex = selectedIndices.size ? [...selectedIndices][0] : -1;
   refreshSelectionUI();
   drawPreviewFrame(playheadFrame);
-  setStatus(`Pasted ${keyClipboard.length} keyframe(s) at frame ${playheadFrame}.`);
+  setStatus(`Pasted ${parts.join(' + ')} keyframe(s) at frame ${playheadFrame}.`);
 }
 
 totalFramesInput.addEventListener('change', () => {
@@ -676,61 +843,103 @@ totalFramesInput.addEventListener('change', () => {
   renderTimeline();
 });
 
-laneKeyframes.addEventListener('mousedown', (e) => {
-  if (e.target.classList.contains('keyDiamond')) return;
-  const rect = laneKeyframes.getBoundingClientRect();
-  const startX = e.clientX - rect.left;
-  marquee = { startX, curX: startX, additive: e.shiftKey || e.ctrlKey || e.metaKey };
-  renderMarqueeBox();
-  e.preventDefault();
-});
+function attachMarqueeHandlers(laneEl, track) {
+  laneEl.addEventListener('mousedown', (e) => {
+    if (e.target.classList.contains('keyDiamond')) return;
+    setActiveTrack(track);
+    marquee = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      curClientX: e.clientX,
+      curClientY: e.clientY,
+      additive: e.shiftKey || e.ctrlKey || e.metaKey
+    };
+    updateMarqueeVisual();
+    e.preventDefault();
+  });
+}
+attachMarqueeHandlers(laneSprite, 'sprite');
+attachMarqueeHandlers(laneXy, 'xy');
+
+function laneVerticalOverlap(m, track) {
+  const rect = laneElFor(track).getBoundingClientRect();
+  const y1 = Math.min(m.startClientY, m.curClientY);
+  const y2 = Math.max(m.startClientY, m.curClientY);
+  return y2 >= rect.top && y1 <= rect.bottom;
+}
+
+function updateMarqueeVisual() {
+  ['sprite', 'xy'].forEach(track => {
+    const laneEl = laneElFor(track);
+    let box = laneEl.querySelector('.marqueeBox');
+    if (!laneVerticalOverlap(marquee, track)) {
+      if (box) box.remove();
+      return;
+    }
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'marqueeBox';
+      laneEl.appendChild(box);
+    }
+    const rect = laneEl.getBoundingClientRect();
+    const x1 = Math.min(marquee.startClientX, marquee.curClientX) - rect.left;
+    const x2 = Math.max(marquee.startClientX, marquee.curClientX) - rect.left;
+    box.style.left = x1 + 'px';
+    box.style.width = (x2 - x1) + 'px';
+  });
+}
 
 window.addEventListener('mousemove', (e) => {
   if (!marquee) return;
-  const rect = laneKeyframes.getBoundingClientRect();
-  marquee.curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-  renderMarqueeBox();
+  marquee.curClientX = e.clientX;
+  marquee.curClientY = e.clientY;
+  updateMarqueeVisual();
 });
 
 window.addEventListener('mouseup', () => {
   if (!marquee) return;
-  const x1 = Math.min(marquee.startX, marquee.curX);
-  const x2 = Math.max(marquee.startX, marquee.curX);
-  const f1 = x1 / pxPerFrame;
-  const f2 = x2 / pxPerFrame;
-  const additive = marquee.additive;
-  const dragged = Math.abs(marquee.curX - marquee.startX) > 2;
+  const m = marquee;
   marquee = null;
 
+  const dragged = Math.abs(m.curClientX - m.startClientX) > 2 || Math.abs(m.curClientY - m.startClientY) > 2;
+  const additive = m.additive;
+  const spriteOverlap = laneVerticalOverlap(m, 'sprite');
+  const xyOverlap = laneVerticalOverlap(m, 'xy');
+
+  if (!additive) {
+    selFor('sprite').indices = new Set(); selFor('sprite').primary = -1;
+    selFor('xy').indices = new Set(); selFor('xy').primary = -1;
+  }
+
   if (!dragged) {
-    if (!additive) { selectedIndices = new Set(); primaryIndex = -1; refreshSelectionUI(); }
+    refreshSelectionUI();
     return;
   }
 
-  const hits = [];
-  tracks.keyframes.forEach((k, i) => {
-    if (k.frame >= f1 - 0.001 && k.frame <= f2 + 0.001) hits.push(i);
-  });
-  if (!additive) selectedIndices = new Set();
-  hits.forEach(i => selectedIndices.add(i));
-  primaryIndex = selectedIndices.size ? [...selectedIndices][selectedIndices.size - 1] : -1;
-  refreshSelectionUI();
-  if (hits.length) setStatus(`Selected ${hits.length} keyframe(s) via marquee.`);
-});
+  const rect = laneElFor('sprite').getBoundingClientRect();
+  const fx1 = (Math.min(m.startClientX, m.curClientX) - rect.left) / pxPerFrame;
+  const fx2 = (Math.max(m.startClientX, m.curClientX) - rect.left) / pxPerFrame;
 
-function renderMarqueeBox() {
-  let box = document.getElementById('marqueeBox');
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'marqueeBox';
-    box.className = 'marqueeBox';
-    laneKeyframes.appendChild(box);
+  let totalHits = 0;
+  let tracksHit = [];
+  [['sprite', spriteOverlap], ['xy', xyOverlap]].forEach(([track, overlap]) => {
+    if (!overlap) return;
+    const sel = selFor(track);
+    const hits = [];
+    keysFor(track).forEach((k, i) => {
+      if (k.frame >= fx1 - 0.001 && k.frame <= fx2 + 0.001) hits.push(i);
+    });
+    hits.forEach(i => sel.indices.add(i));
+    sel.primary = sel.indices.size ? [...sel.indices][sel.indices.size - 1] : -1;
+    totalHits += hits.length;
+    if (hits.length) tracksHit.push(trackLabelName(track));
+  });
+
+  refreshSelectionUI();
+  if (totalHits) {
+    setStatus(`Selected ${totalHits} keyframe(s) via marquee${tracksHit.length > 1 ? ' across both tracks' : ''}.`);
   }
-  const x = Math.min(marquee.startX, marquee.curX);
-  const w = Math.abs(marquee.curX - marquee.startX);
-  box.style.left = x + 'px';
-  box.style.width = w + 'px';
-}
+});
 
 function applyZoom() {
   previewCanvas.style.transform = `scale(${zoomLevel})`;
@@ -754,7 +963,15 @@ function previewToCanvasPixel(e) {
 }
 
 previewCanvas.addEventListener('mousedown', (e) => {
-  if (!spriteImg || primaryIndex < 0 || !tracks.keyframes[primaryIndex]) return;
+  if (!spriteImg) return;
+  let xySel = selFor('xy');
+  if (xySel.primary < 0 || !tracks.xy[xySel.primary]) {
+
+    const idx = sampleStepIndexIn(tracks.xy, playheadFrame);
+    if (idx === -1) return;
+    selectKeyframe('xy', idx);
+    xySel = selFor('xy');
+  }
   const w = Number(frameWidthInput.value) || 164;
   const headH = Number(headHeightInput.value) || 223;
   const r = currentFieldValues();
@@ -796,7 +1013,8 @@ window.addEventListener('mouseup', () => {
 });
 
 function applyGizmoOffset(offsetX, offsetY) {
-  const k = tracks.keyframes[primaryIndex];
+  const sel = selFor('xy');
+  const k = tracks.xy[sel.primary];
   if (!k) return;
   k.offsetX = offsetX;
   k.offsetY = offsetY;
@@ -810,7 +1028,8 @@ function seekTo(frame) {
   playheadFrame = Math.max(0, Math.min(totalFrames - 1, frame));
   if (audioEl) audioEl.currentTime = playheadFrame / getFps();
   drawPreviewFrame(playheadFrame);
-  renderKeyframeLane();
+  renderKeyLane('sprite');
+  renderKeyLane('xy');
 }
 
 function drawPreviewFrame(frame) {
@@ -824,6 +1043,7 @@ function startPlaying() {
   if (playing) return;
   playing = true;
   playPauseBtn.textContent = '⏸';
+  pulseIcon(playPauseBtn);
 
   if (audioEl) {
     audioEl.currentTime = playheadFrame / getFps();
@@ -855,8 +1075,10 @@ function startPlaying() {
 }
 
 function stopPlaying() {
+  const wasPlaying = playing;
   playing = false;
   playPauseBtn.textContent = '▶';
+  if (wasPlaying) pulseIcon(playPauseBtn);
   if (rafId) cancelAnimationFrame(rafId);
   rafId = null;
   if (audioEl) audioEl.pause();
@@ -1017,7 +1239,7 @@ function renderFrameLibrary() {
     el.className = 'libFrame' + (i === selectedLibraryIndex ? ' selected' : '');
     el.draggable = true;
     el.title = `#${i} — (${f.x}, ${f.y}) ${f.w}×${f.h}, source: ${f.source}\n`
-      + `Click to select, drag onto the Keyframes track, or use the × to delete.`;
+      + `Click to select, drag onto the Sprite track, or use the × to delete.`;
 
     const c = document.createElement('canvas');
     c.width = f.w; c.height = f.h;
@@ -1069,39 +1291,35 @@ function placeLibraryFrameAtFrame(libIdx, targetFrame) {
   if (!f) return;
   pushUndo();
   const frame = Math.max(0, Math.min(totalFrames - 1, targetFrame));
-  const keys = tracks.keyframes;
+  const keys = tracks.sprite;
   let idx = keys.findIndex(k => k.frame === frame);
 
   if (idx === -1) {
-    const held = sampleStep(frame) || { x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' };
-    keys.push({ frame, x: f.x, y: f.y, offsetX: held.offsetX, offsetY: held.offsetY, ease: 'none' });
-    sortKeyframes();
+    keys.push({ frame, x: f.x, y: f.y });
+    sortKeysBy('sprite');
     idx = keys.findIndex(k => k.frame === frame);
   } else {
     keys[idx] = { ...keys[idx], x: f.x, y: f.y };
   }
 
-  selectedIndices = new Set([idx]);
-  primaryIndex = idx;
-  refreshSelectionUI();
-  setStatus(`Placed library frame #${libIdx} onto the timeline at frame ${frame}.`);
+  selectKeyframe('sprite', idx);
+  setStatus(`Placed library frame #${libIdx} onto the Sprite track at frame ${frame}.`);
 }
 
 function placeLibraryFrameOnActive(libIdx) {
   const f = libraryFrames[libIdx];
   if (!f) return;
+  const sel = selFor('sprite');
 
-  if (primaryIndex >= 0 && tracks.keyframes[primaryIndex]) {
+  if (sel.primary >= 0 && tracks.sprite[sel.primary]) {
     pushUndo();
-    const k = tracks.keyframes[primaryIndex];
+    const k = tracks.sprite[sel.primary];
     k.x = f.x;
     k.y = f.y;
-    editingSpriteX = f.x;
-    editingSpriteY = f.y;
-    renderKeyframeLane();
+    renderKeyLane('sprite');
     renderPreview();
     renderImageReplacerPreview();
-    setStatus(`Placed library frame #${libIdx} onto the selected keyframe (frame ${k.frame}).`);
+    setStatus(`Placed library frame #${libIdx} onto the selected sprite keyframe (frame ${k.frame}).`);
     return;
   }
 
@@ -1127,15 +1345,15 @@ imageReplacerBox.addEventListener('drop', (e) => {
   placeLibraryFrameOnActive(libIdx);
 });
 
-laneKeyframes.addEventListener('dragover', (e) => {
+laneSprite.addEventListener('dragover', (e) => {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
-  laneKeyframes.classList.add('dropTarget');
+  laneSprite.classList.add('dropTarget');
 });
-laneKeyframes.addEventListener('dragleave', () => laneKeyframes.classList.remove('dropTarget'));
-laneKeyframes.addEventListener('drop', (e) => {
+laneSprite.addEventListener('dragleave', () => laneSprite.classList.remove('dropTarget'));
+laneSprite.addEventListener('drop', (e) => {
   e.preventDefault();
-  laneKeyframes.classList.remove('dropTarget');
+  laneSprite.classList.remove('dropTarget');
   const libIdx = Number(e.dataTransfer.getData('text/plain'));
   if (Number.isNaN(libIdx)) return;
   placeLibraryFrameAtFrame(libIdx, frameFromRulerEvent(e));
@@ -1391,11 +1609,8 @@ sliceOverlayCanvas.addEventListener('dblclick', (e) => {
   }
 });
 
-const propFieldEls = [propOffsetXInput, propOffsetYInput];
-
 document.addEventListener('keydown', (e) => {
   const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
-  const typingInPropField = document.activeElement && propFieldEls.includes(document.activeElement);
 
   if (e.code === 'Space' && !typing) {
     e.preventDefault();
@@ -1412,42 +1627,40 @@ document.addEventListener('keydown', (e) => {
   } else if ((e.key === 'k' || e.key === 'K') && !typing) {
     e.preventDefault();
     addKeyframeAtPlayhead();
-  } else if (e.key === 'Enter' && (!typing || typingInPropField)) {
-    e.preventDefault();
-    commitKeyframeEdit();
   } else if (e.key === 'Escape' && !typing) {
     e.preventDefault();
-    clearSelection();
+    clearAllSelections();
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing) {
     e.preventDefault();
     deleteSelectedKeys();
-  } else if (e.ctrlKey && (e.key === 'z' || e.key === 'Z') && e.shiftKey && !typing) {
+  } else if (isModKey(e) && (e.key === 'z' || e.key === 'Z') && e.shiftKey && !typing) {
     e.preventDefault();
     performRedo();
-  } else if (e.ctrlKey && (e.key === 'z' || e.key === 'Z') && !typing) {
+  } else if (isModKey(e) && (e.key === 'z' || e.key === 'Z') && !typing) {
     e.preventDefault();
     performUndo();
-  } else if (e.ctrlKey && (e.key === 'y' || e.key === 'Y') && !typing) {
+  } else if (isModKey(e) && (e.key === 'y' || e.key === 'Y') && !typing) {
     e.preventDefault();
     performRedo();
-  } else if (e.ctrlKey && (e.key === 'a' || e.key === 'A') && !typing) {
+  } else if (isModKey(e) && (e.key === 'a' || e.key === 'A') && !typing) {
     e.preventDefault();
-    selectedIndices = new Set(tracks.keyframes.map((_, i) => i));
-    primaryIndex = selectedIndices.size ? tracks.keyframes.length - 1 : -1;
+    const sel = selFor(activeTrack);
+    sel.indices = new Set(keysFor(activeTrack).map((_, i) => i));
+    sel.primary = sel.indices.size ? keysFor(activeTrack).length - 1 : -1;
     refreshSelectionUI();
   } else if ((e.key === 'p' || e.key === 'P') && !typing) {
     e.preventDefault();
     if (selectedLibraryIndex >= 0) placeLibraryFrameOnActive(selectedLibraryIndex);
-  } else if (e.ctrlKey && (e.key === 'c' || e.key === 'C') && !typing) {
+  } else if (isModKey(e) && (e.key === 'c' || e.key === 'C') && !typing) {
     e.preventDefault();
     copySelectedKeys();
-  } else if (e.ctrlKey && (e.key === 'v' || e.key === 'V') && !typing) {
+  } else if (isModKey(e) && (e.key === 'v' || e.key === 'V') && !typing) {
     e.preventDefault();
     pasteKeysAtPlayhead();
-  } else if (e.ctrlKey && e.key === 's') {
+  } else if (isModKey(e) && e.key === 's') {
     e.preventDefault();
     document.getElementById('saveJsonBtn').click();
-  } else if (e.ctrlKey && e.key === 'o') {
+  } else if (isModKey(e) && e.key === 'o') {
     e.preventDefault();
     document.getElementById('openJsonBtn').click();
   }
@@ -1476,27 +1689,33 @@ document.getElementById('openSpriteBtn').addEventListener('click', async () => {
 });
 
 function importFromArrayFrame(arrayFrame) {
-  const keyframes = [];
+  const spriteKeys = [];
+  const xyKeys = [];
   let prevX = 0, prevY = 0, prevOX = 0, prevOY = 0;
-  let first = true;
+  let firstSprite = true, firstXy = true;
 
   arrayFrame.forEach((entry, i) => {
-    let x = prevX, y = prevY, p3 = prevOX, p4 = prevOY;
+    let x = prevX, y = prevY, ox = prevOX, oy = prevOY;
     try {
       const parts = String(entry.prop).split(',').map(Number);
       if (parts.length < 4 || parts.some(n => Number.isNaN(n))) throw new Error('bad prop');
-      [x, y, p3, p4] = parts;
+      [x, y, ox, oy] = parts;
     } catch (e) {}
-    if (first || x !== prevX || y !== prevY || p3 !== prevOX || p4 !== prevOY) {
-      keyframes.push({ frame: i, x, y, offsetX: p3, offsetY: p4, ease: 'none' });
+
+    if (firstSprite || x !== prevX || y !== prevY) {
+      spriteKeys.push({ frame: i, x, y });
     }
-    prevX = x; prevY = y; prevOX = p3; prevOY = p4;
-    first = false;
+    if (firstXy || ox !== prevOX || oy !== prevOY) {
+      xyKeys.push({ frame: i, offsetX: ox, offsetY: oy, ease: 'none' });
+    }
+    prevX = x; prevY = y; prevOX = ox; prevOY = oy;
+    firstSprite = false; firstXy = false;
   });
 
-  if (keyframes.length === 0) keyframes.push({ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' });
+  if (spriteKeys.length === 0) spriteKeys.push({ frame: 0, x: 0, y: 0 });
+  if (xyKeys.length === 0) xyKeys.push({ frame: 0, offsetX: 0, offsetY: 0, ease: 'none' });
 
-  return { keyframes };
+  return { sprite: spriteKeys, xy: xyKeys };
 }
 
 document.getElementById('openJsonBtn').addEventListener('click', async () => {
@@ -1526,20 +1745,19 @@ document.getElementById('openJsonBtn').addEventListener('click', async () => {
     percentageMaxInput.value = character.percentageMax;
     totalFramesInput.value = totalFrames;
 
-    selectedIndices = new Set();
-    primaryIndex = -1;
+    selection = { sprite: { indices: new Set(), primary: -1 }, xy: { indices: new Set(), primary: -1 } };
     keyClipboard = null;
     undoStack = [];
     redoStack = [];
     playheadFrame = 0;
-    spriteEditEmpty.style.display = '';
-    spriteEditFields.style.display = 'none';
-    selectedFrameLabel.textContent = 'none';
     renderTimeline();
     renderFrameLibrary();
     drawPreviewFrame(0);
+    refreshSelectionUI();
+    refreshUpdateJsonBtn();
     setStatus(`Loaded JSON: ${sourceJsonPath} -- compressed ${arrayFrame.length} frames into ` +
-      `${tracks.keyframes.length} keyframe(s). Note: tweening is not auto-detected from raw JSON — re-apply Tween settings if needed.`);
+      `${tracks.sprite.length} sprite keyframe(s) and ${tracks.xy.length} XY keyframe(s). ` +
+      `Note: tweening is not auto-detected from raw JSON — re-apply Tween settings if needed.`);
   } catch (e) {
     setStatus('Failed to read animation data from this JSON: ' + e.message);
   }
@@ -1554,10 +1772,9 @@ function bakeArrayFrame() {
   return arrayFrame;
 }
 
-document.getElementById('saveJsonBtn').addEventListener('click', async () => {
+function buildOutputJson() {
   syncCharacterFromInputs();
-
-  const output = {
+  return {
     animeName: character.animeName,
     percentageMax: String(character.percentageMax),
     totalFrame: String(totalFrames),
@@ -1566,24 +1783,56 @@ document.getElementById('saveJsonBtn').addEventListener('click', async () => {
     headHeight: String(character.headHeight),
     arrayFrame: bakeArrayFrame()
   };
+}
 
+document.getElementById('saveJsonBtn').addEventListener('click', async () => {
+  const output = buildOutputJson();
   const suggestedName = (character.animeName || 'anime').replace(/[^a-z0-9_-]/gi, '_') + '.json';
   const result = await window.electronAPI.saveJson(output, suggestedName);
   if (!result) return;
   if (result.error) { setStatus(result.error); return; }
+  sourceJsonPath = result.filePath;
+  refreshUpdateJsonBtn();
   setStatus(`Baked ${totalFrames} frames from keyframes -> saved to: ${result.filePath}`);
+});
+
+updateJsonBtn.addEventListener('click', async () => {
+  if (!sourceJsonPath) {
+    setStatus('No JSON file to update yet — use Save JSON first, or open an existing JSON.');
+    return;
+  }
+  if (!confirm(`Overwrite this file with the current animation?\n\n${sourceJsonPath}`)) return;
+  const output = buildOutputJson();
+  const result = await window.electronAPI.overwriteJson(output, sourceJsonPath);
+  if (!result) return;
+  if (result.error) { setStatus(result.error); return; }
+  setStatus(`Updated ${result.filePath} with ${totalFrames} baked frame(s).`);
+});
+
+document.getElementById('replaceJsonBtn').addEventListener('click', async () => {
+  const picked = await window.electronAPI.pickJsonPath();
+  if (!picked) return;
+  if (picked.error) { setStatus(picked.error); return; }
+  if (!confirm(`Replace the contents of this file with the current animation?\n\n${picked.filePath}`)) return;
+  const output = buildOutputJson();
+  const result = await window.electronAPI.overwriteJson(output, picked.filePath);
+  if (!result) return;
+  if (result.error) { setStatus(result.error); return; }
+  sourceJsonPath = result.filePath;
+  refreshUpdateJsonBtn();
+  setStatus(`Replaced ${result.filePath} with ${totalFrames} baked frame(s) — filename kept as-is.`);
 });
 
 document.getElementById('newBtn').addEventListener('click', () => {
   character = { animeName: 'Name Here', percentageMax: 0.2, width: 164, height: 380, headHeight: 223 };
   totalFrames = 60;
-  tracks = { keyframes: [{ frame: 0, x: 0, y: 0, offsetX: 0, offsetY: 0, ease: 'none' }] };
-  selectedIndices = new Set();
-  primaryIndex = -1;
+  tracks = { sprite: [{ frame: 0, x: 0, y: 0 }], xy: [{ frame: 0, offsetX: 0, offsetY: 0, ease: 'none' }] };
+  selection = { sprite: { indices: new Set(), primary: -1 }, xy: { indices: new Set(), primary: -1 } };
   keyClipboard = null;
   undoStack = [];
   redoStack = [];
   playheadFrame = 0;
+  sourceJsonPath = null;
   setLibraryFrames([]);
 
   animeNameInput.value = character.animeName;
@@ -1593,15 +1842,13 @@ document.getElementById('newBtn').addEventListener('click', () => {
   percentageMaxInput.value = character.percentageMax;
   totalFramesInput.value = totalFrames;
 
-  spriteEditEmpty.style.display = '';
-  spriteEditFields.style.display = 'none';
-  selectedFrameLabel.textContent = 'none';
   renderTimeline();
   drawPreviewFrame(0);
+  refreshSelectionUI();
+  refreshUpdateJsonBtn();
   setStatus('New character started. Open a sprite sheet to begin.');
 });
 
-// ---------- Resizable panels ----------
 function attachRowResize(handle, targetEl, { min = 80, max = 600 } = {}) {
   if (!handle || !targetEl) return;
   let dragging = false;
@@ -1629,7 +1876,7 @@ function attachRowResize(handle, targetEl, { min = 80, max = 600 } = {}) {
   });
 }
 
-function attachColResize(handle, targetEl, { min = 200, max = 560 } = {}) {
+function attachColResize(handle, targetEl, { min = 200, max = 560, onResize } = {}) {
   if (!handle || !targetEl) return;
   let dragging = false;
   let startX = 0, startWidth = 0;
@@ -1647,21 +1894,30 @@ function attachColResize(handle, targetEl, { min = 200, max = 560 } = {}) {
     const dx = e.clientX - startX;
     const newWidth = Math.max(min, Math.min(max, startWidth - dx));
     targetEl.style.width = newWidth + 'px';
+    if (onResize) onResize();
   });
   document.addEventListener('mouseup', () => {
     if (!dragging) return;
     dragging = false;
     handle.classList.remove('active');
     document.body.style.cursor = '';
+    if (onResize) onResize();
   });
 }
 
 attachRowResize(document.getElementById('resizeFrameLibrary'), document.getElementById('frameLibraryDock'), { min: 90, max: 500 });
-attachRowResize(document.getElementById('resizeTimeline'), document.getElementById('timelineDock'), { min: 120, max: 640 });
-attachColResize(document.getElementById('resizeSidePanel'), document.getElementById('sidePanel'), { min: 220, max: 560 });
+attachRowResize(document.getElementById('resizeTimeline'), document.getElementById('timelineDock'), { min: 140, max: 680 });
+attachColResize(document.getElementById('resizeSidePanel'), document.getElementById('sidePanel'), { min: 220, max: 560, onResize: positionSidePanelPill });
+
+document.getElementById('saveJsonBtn').title = `Save JSON (${modKeyLabel}+S)`;
+document.getElementById('openJsonBtn').title = `Open JSON (${modKeyLabel}+O)`;
 
 setSliceMode('auto');
 ensureAudioPlayhead();
 applyZoom();
+setActiveTrack('xy');
 renderTimeline();
 renderFrameLibrary();
+refreshSelectionUI();
+refreshUpdateJsonBtn();
+positionSidePanelPill();
