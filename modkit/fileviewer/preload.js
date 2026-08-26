@@ -12,6 +12,19 @@ contextBridge.exposeInMainWorld('fileviewer', {
 contextBridge.exposeInMainWorld('versionmaker', {
   listVersions: () => ipcRenderer.invoke('versionmaker:list-versions'),
   getVersionDetail: (versionId) => ipcRenderer.invoke('versionmaker:get-version-detail', { versionId }),
+  addBeat: (versionId) => ipcRenderer.invoke('versionmaker:add-beat', { versionId }),
+  setConfigField: (versionId, field, value) =>
+    ipcRenderer.invoke('versionmaker:set-config-field', { versionId, field, value }),
+  setBonusCount: (versionId, count) =>
+    ipcRenderer.invoke('versionmaker:set-bonus-count', { versionId, count }),
+  ensureBonusFiles: (versionId) =>
+    ipcRenderer.invoke('versionmaker:ensure-bonus-files', { versionId }),
+  getBonusFile: (versionId, index, kind) =>
+    ipcRenderer.invoke('versionmaker:get-bonus-file', { versionId, index, kind }),
+  replaceBonusFile: (versionId, index, kind) =>
+    ipcRenderer.invoke('versionmaker:replace-bonus-file', { versionId, index, kind }),
+  undoBonusFile: (versionId, index, kind) =>
+    ipcRenderer.invoke('versionmaker:undo-bonus-file', { versionId, index, kind }),
 
   renamePolo: (versionId, index, newDisplayName) =>
     ipcRenderer.invoke('versionmaker:rename-polo', { versionId, index, newDisplayName }),

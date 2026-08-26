@@ -48,6 +48,8 @@ const MAX_SIZE = 96;
 const MAGNIFY_RADIUS = 150;
 const MENUBAR_HEIGHT = 26;
 const SNAP_EDGE = 24;
+const DOCK_GAP = 12;
+const DOCK_PAD_X = 24;
 
 const PRELOADS = {
   fileviewer: '../fileviewer/preload.js',
@@ -58,6 +60,14 @@ const PRELOADS = {
 async function loadTools() {
   tools = await window.desktop.listTools();
   renderDock();
+}
+
+function baseDockWidth() {
+  return iconEls.length * BASE_SIZE + DOCK_GAP * Math.max(0, iconEls.length - 1) + DOCK_PAD_X;
+}
+
+function setDockWidth(px) {
+  dockEl.style.width = `${px}px`;
 }
 
 function renderDock() {
@@ -77,6 +87,7 @@ function renderDock() {
     setTimeout(() => el.classList.add('appear'), 60 + i * 55);
     return el;
   });
+  setDockWidth(baseDockWidth());
 }
 
 function dockIconFor(id) {
@@ -448,6 +459,7 @@ function easeInfluence(t) {
 }
 
 dockWrapEl.addEventListener('mousemove', (e) => {
+  let totalIconWidth = 0;
   iconEls.forEach((el) => {
     const rect = el.getBoundingClientRect();
     const center = rect.left + rect.width / 2;
@@ -457,13 +469,17 @@ dockWrapEl.addEventListener('mousemove', (e) => {
     const size = BASE_SIZE + (MAX_SIZE - BASE_SIZE) * eased;
     el.style.width = `${size}px`;
     el.style.height = `${size}px`;
+    totalIconWidth += size;
   });
+  setDockWidth(totalIconWidth + DOCK_GAP * Math.max(0, iconEls.length - 1) + DOCK_PAD_X);
 });
+
 dockWrapEl.addEventListener('mouseleave', () => {
   iconEls.forEach((el) => {
     el.style.width = `${BASE_SIZE}px`;
     el.style.height = `${BASE_SIZE}px`;
   });
+  setDockWidth(baseDockWidth());
 });
 
 let selecting = false;

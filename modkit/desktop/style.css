@@ -35,7 +35,6 @@ html, body {
   background-position: center;
 }
 
-/* ---------- Menu Bar (Liquid Glass) ---------- */
 #menubar {
   position: absolute;
   top: 0;
@@ -106,7 +105,6 @@ html, body {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-/* Dropdown — frosted panel, mac-style scale+fade */
 .apple-dropdown {
   position: absolute;
   top: 28px;
@@ -153,7 +151,6 @@ html, body {
   margin: 5px 4px;
 }
 
-/* ---------- About This Modding Build modal ---------- */
 .about-modal {
   display: flex;
   position: fixed;
@@ -246,7 +243,6 @@ html, body {
 .about-close:hover { filter: brightness(1.08); }
 .about-close:active { transform: scale(0.95); }
 
-/* ---------- Desktop icons (currently unused) ---------- */
 #desktop-icons {
   position: absolute;
   top: 42px;
@@ -257,7 +253,6 @@ html, body {
   z-index: 5;
 }
 
-/* ---------- Desktop selection box (click+drag on wallpaper) ---------- */
 #selection-box {
   position: absolute;
   background: rgba(10, 132, 255, 0.2);
@@ -267,7 +262,6 @@ html, body {
   pointer-events: none;
 }
 
-/* ---------- Snap preview overlay (edge docking) ---------- */
 #snap-preview {
   position: absolute;
   background: rgba(10, 132, 255, 0.22);
@@ -285,7 +279,6 @@ html, body {
 }
 #snap-preview.show { opacity: 1; }
 
-/* ---------- Dock (white glass) ---------- */
 #dock-wrap {
   position: absolute;
   bottom: 10px;
@@ -302,6 +295,7 @@ html, body {
   pointer-events: none;
 }
 #dock {
+  height: 72px;
   pointer-events: auto;
   display: flex;
   align-items: flex-end;
@@ -315,13 +309,10 @@ html, body {
     inset 0 0 0 1px var(--dock-border),
     0 25px 60px rgba(0, 0, 0, 0.35),
     0 0 0 1px rgba(0, 0, 0, 0.08);
-  transition: padding 0.2s ease;
+  transition: padding 0.2s ease, width 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  overflow: visible;
 }
 
-/* Dock icon entrance (staggered) + springier magnify.
-   Width scales generously on magnify; height barely moves. Real
-   width/height are what change (not a transform), so the dock track
-   itself grows and breathes with the row — exactly like macOS. */
 .dock-icon {
   position: relative;
   width: 56px;
@@ -390,7 +381,6 @@ html, body {
 }
 .dock-icon:hover .tooltip { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* Active-app indicator (small pill dot, mac-style) */
 .dock-icon .running-dot {
   position: absolute;
   bottom: -8px;
@@ -406,8 +396,6 @@ html, body {
 }
 .dock-icon.running .running-dot { opacity: 0.9; }
 
-/* Real macOS-style genie launch double-bounce — used both when an app
-   is actively launching and when it needs the user's attention. */
 .dock-icon.launching { animation: bounceTwice 0.9s cubic-bezier(0.28, 0.84, 0.42, 1); }
 @keyframes bounceTwice {
   0%, 100% { transform: translateY(0) scale(1); }
@@ -429,7 +417,6 @@ html, body {
   background: rgba(0, 0, 0, 0.15);
 }
 
-/* ---------- Embedded app windows ---------- */
 #windows {
   position: absolute;
   inset: 0;
@@ -451,7 +438,6 @@ html, body {
   transition: box-shadow 0.2s ease;
 }
 
-/* Active vs inactive window chrome */
 .floating-window.inactive {
   box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
@@ -462,12 +448,10 @@ html, body {
   filter: grayscale(1) opacity(0.55);
 }
 
-/* Edge-to-edge look while fullscreen */
 .floating-window.is-fullscreen {
   border-radius: 0;
 }
 
-/* macOS-style window open (springy scale + fade) */
 .floating-window.opening {
   animation: winOpen 0.32s cubic-bezier(0.22, 0.9, 0.32, 1.2);
 }
@@ -476,7 +460,6 @@ html, body {
   60% { opacity: 1; transform: scale(1.015) translateY(-2px); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
 }
-/* Close (quick fade + shrink) */
 .floating-window.closing {
   animation: winClose 0.18s ease forwards;
   pointer-events: none;
@@ -486,17 +469,11 @@ html, body {
   100% { opacity: 0; transform: scale(0.92) translateY(8px); }
 }
 
-/* Minimize: funnel/suck down into the dock icon.
-   JS sets --suck-target-x / --suck-target-y before adding this class. */
 .floating-window.suck-minimize {
   animation: suckDown 0.32s cubic-bezier(0.4, 0, 0.6, 1) forwards;
   pointer-events: none;
   will-change: transform, clip-path, opacity;
 }
-/* The <webview> is a real out-of-process embedded browser — animating
-   clip-path/transform on an ancestor while it keeps compositing live
-   content is what causes the stutter. Swap it out for the flat
-   titlebar/chrome instantly so only cheap layers animate. */
 .floating-window.suck-minimize .fw-body webview {
   visibility: hidden;
 }
@@ -517,7 +494,6 @@ html, body {
   }
 }
 
-/* Restore/reopen from the dock — reverse of the suck */
 .floating-window.restoring {
   animation: winRestore 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
@@ -525,7 +501,6 @@ html, body {
   0% { opacity: 0; transform: scale(0.04); }
   100% { opacity: 1; transform: scale(1); }
 }
-/* Smooth maximize/fullscreen/snap resize */
 .floating-window.animating {
   transition: left 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1),
               top 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1),
@@ -547,7 +522,6 @@ html, body {
   user-select: none;
 }
 
-/* Traffic light buttons */
 .fw-traffic {
   display: flex;
   align-items: center;

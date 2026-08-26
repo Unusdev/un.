@@ -7,7 +7,7 @@ var app = new function () {
     this.bpm = 140;
     this.totalframe = 328;
     this.nbpolo = 7;
-    this.nbloopbonus = 11;
+    this.nbloopbonus = 3;
     this.bonusloopA = !0;
     this.bonusendloopA = !0;
     this.recmaxloop = 68;
@@ -20,7 +20,7 @@ var app = new function () {
     this.col0 = "#E1AFD2";
     this.col1 = "#E1AFD2";
     this.col2 = "#E1AFD2";
-    this.col3 = "#E1AFD2";
+    this.col3 = "#be74a8";
     this.col4 = "#2A1326";
 
     this.animearray = [
@@ -123,18 +123,15 @@ var app = new function () {
             name: "20_blessed-mony",
             color: "EDC758",
             uniqsnd: !0
+        },
+        {
+            name: "21_polo",
+            color: "FFFFFF",
+            uniqsnd: !0
         }
     ];
 
-    this.bonusarray = [
-        {
-            name: "Loose",
-            src: "v1-b1-loose-hb.mp4",
-            code: "1,2,3,12,17",
-            sound: "bonus-loose",
-            aspire: "aspire-loose"
-        }
-    ];
+    this.bonusarray = [];
 
     for (var n = 0, o = this.animearray.length; n < o; n++) {
         var a = this.animearray[n].name;

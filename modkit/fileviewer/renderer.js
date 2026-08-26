@@ -14,7 +14,7 @@ const els = {
     polos: document.getElementById('screen-polos'),
     poloEditor: document.getElementById('screen-polo-editor'),
     misc: document.getElementById('screen-misc'),
-    section: document.getElementById('screen-section'),
+    config: document.getElementById('screen-config'),
   },
 
   versionGrid: document.getElementById('versionGrid'),
@@ -58,11 +58,13 @@ const els = {
   miscSplashGrid: document.getElementById('miscSplashGrid'),
   miscVideoGrid: document.getElementById('miscVideoGrid'),
 
-  sectionPlaceholderTitle: document.getElementById('sectionPlaceholderTitle'),
-  sectionBackBtn: document.getElementById('sectionBackBtn'),
+  configVersionLabel: document.getElementById('configVersionLabel'),
+  configIdentityFields: document.getElementById('configIdentityFields'),
+  configTimingFields: document.getElementById('configTimingFields'),
+  configColorFields: document.getElementById('configColorFields'),
+  configRosterFields: document.getElementById('configRosterFields'),
+  configBonusFields: document.getElementById('configBonusFields'),
 };
-
-const SECTION_LABELS = { polos: 'Polos', misc: 'Misc', config: 'Config' };
 
 function setStatus(el, message, kind) {
   if (!el) return;
@@ -91,6 +93,9 @@ function setStatusWithUndo(el, message, kind, onUndo) {
   }
 }
 
+function stripHash(v) {
+  return String(v || '').replace(/^#/, '');
+}
 function to6Digit(hex) {
   const h = hex.replace('#', '');
   if (h.length === 3) return '#' + h.split('').map((c) => c + c).join('');
@@ -127,7 +132,6 @@ function renderScreen() {
   else stopOrbit();
 }
 els.backBtn.addEventListener('click', goBack);
-els.sectionBackBtn.addEventListener('click', goBack);
 
 async function init() {
   state.versions = await window.versionmaker.listVersions();
@@ -182,15 +186,9 @@ els.orbitIcons.polos.addEventListener('click', async () => {
   renderPolosGrid();
 });
 els.orbitIcons.misc.addEventListener('click', () => openMisc());
-els.orbitIcons.config.addEventListener('click', () => openPlaceholder('config'));
+els.orbitIcons.config.addEventListener('click', () => openConfig());
 
-function openPlaceholder(key) {
-  const versionLabel = state.selectedVersion ? state.selectedVersion.label : '';
-  els.sectionPlaceholderTitle.textContent = `${SECTION_LABELS[key]} \u2014 ${versionLabel}`;
-  goTo('section');
-}
-
-const ORBIT_RADIUS = 150;
+const ORBIT_RADIUS = 200;
 const ORBIT_PERIOD_MS = 42000;
 const ORBIT_MEMBERS = [
   { el: els.orbitIcons.polos, angleOffset: 0 },
@@ -229,7 +227,7 @@ function renderPolosGrid() {
     const tile = document.createElement('div');
     tile.className = 'polo-tile';
     tile.innerHTML = `
-      <div class="polo-tile-swatch" style="background:#${p.color}"></div>
+      <div class="polo-tile-swatch" style="background:#${stripHash(p.color)}"></div>
       <div class="polo-tile-index">${poloNumber(p.name)}</div>
       <div class="polo-tile-name">${p.displayName}</div>
     `;
@@ -323,9 +321,9 @@ els.editorRenameBtn.addEventListener('click', async () => {
 });
 
 function applyColorToEditorUI(hex) {
-  const full = to6Digit(`#${hex}`);
+  const full = to6Digit(`#${stripHash(hex)}`);
   els.editorColorPicker.value = full.toLowerCase();
-  els.editorColorHex.value = hex.toUpperCase();
+  els.editorColorHex.value = stripHash(hex).toUpperCase();
   els.editorColorHex.classList.remove('invalid');
 }
 els.editorColorPicker.addEventListener('input', () => {
@@ -573,6 +571,309 @@ async function replaceMiscAsset(folder, g, card) {
     loadMiscPreview(folder, g, miscPreviewId(folder, g.id));
   } else {
     setStatus(statusEl, res.error || 'Failed to replace.', 'err');
+  }
+}
+
+const CONFIG_TEXT_FIELDS = [
+  { key: 'name', label: 'Name', type: 'text' },
+  { key: 'version', label: 'Version', type: 'text' },
+  { key: 'date', label: 'Date', type: 'text' },
+];
+const CONFIG_TIMING_FIELDS = [
+  { key: 'looptime', label: 'Loop Time', hint: 'ms', type: 'number', min: 1 },
+  { key: 'totalframe', label: 'Total Frame', type: 'number', min: 1 },
+];
+const CONFIG_COLOR_FIELDS = [
+  { key: 'colBck', label: 'Background' },
+  { key: 'col0', label: 'Color 0' },
+  { key: 'col1', label: 'Color 1' },
+  { key: 'col2', label: 'Color 2' },
+  { key: 'col3', label: 'Color 3' },
+  { key: 'col4', label: 'Color 4' },
+];
+
+async function openConfig() {
+  if (!state.versionDetail) await loadVersionDetail();
+  if (!state.versionDetail) {
+    alert("Couldn't read this version's app.js. Check that it's valid JavaScript.");
+    return;
+  }
+  goTo('config');
+  els.configVersionLabel.textContent = state.selectedVersion.label;
+  renderConfigScreen();
+}
+
+function renderConfigScreen() {
+  const meta = state.versionDetail.meta;
+
+  els.configIdentityFields.innerHTML = '';
+  CONFIG_TEXT_FIELDS.forEach((f) => renderTextConfigField(els.configIdentityFields, f, meta[f.key]));
+
+  els.configTimingFields.innerHTML = '';
+  CONFIG_TIMING_FIELDS.forEach((f) => renderTextConfigField(els.configTimingFields, f, meta[f.key]));
+
+  els.configColorFields.innerHTML = '';
+  CONFIG_COLOR_FIELDS.forEach((f) => renderColorConfigField(els.configColorFields, f, meta[f.key]));
+
+  els.configRosterFields.innerHTML = '';
+  renderTextConfigField(
+    els.configRosterFields,
+    { key: 'nbpolo', label: 'Number Of Polos', hint: 'default 7', type: 'number', min: 1 },
+    meta.nbpolo
+  );
+  renderBeatsRow(els.configRosterFields, meta.nbBeatsActual);
+
+  renderBonusSection(els.configBonusFields, meta);
+}
+
+function renderBeatsRow(container, count) {
+  const row = document.createElement('div');
+  row.className = 'config-readonly';
+  row.innerHTML = `
+    <span class="config-readonly-label">Number Of Beats</span>
+    <span class="config-readonly-value"></span>
+    <span class="config-readonly-note">Add-only for now \u2014 existing polos are never removed here.</span>
+    <button class="btn btn-ghost add-beat-btn">Add Beat</button>
+    <span class="status"></span>
+  `;
+  container.appendChild(row);
+
+  const valueEl = row.querySelector('.config-readonly-value');
+  const btn = row.querySelector('.add-beat-btn');
+  const statusEl = row.querySelector('.status');
+  valueEl.textContent = count;
+
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    setStatus(statusEl, 'Adding\u2026');
+    const res = await window.versionmaker.addBeat(state.selectedVersion.id);
+    if (res.ok) {
+      valueEl.textContent = String(Number(valueEl.textContent) + 1);
+      setStatus(statusEl, `Added "${res.displayName}" \u2014 open it from Polos to finish setting it up.`, 'ok');
+      await loadVersionDetail();
+    } else {
+      setStatus(statusEl, res.error || 'Failed to add.', 'err');
+    }
+    btn.disabled = false;
+  });
+}
+
+async function renderBonusSection(container, meta) {
+  container.innerHTML = '<span class="status">Checking bonus files\u2026</span>';
+
+  const ensureRes = await window.versionmaker.ensureBonusFiles(state.selectedVersion.id);
+  await loadVersionDetail();
+  const freshMeta = state.versionDetail.meta;
+  const bonuses = state.versionDetail.bonuses || [];
+
+  container.innerHTML = '';
+
+  const stepperRow = document.createElement('div');
+  stepperRow.className = 'config-field';
+  stepperRow.innerHTML = `
+    <label class="config-field-label">How Many Bonuses<span class="config-field-hint">max 3</span></label>
+    <div class="bonus-stepper"></div>
+    <span class="status"></span>
+  `;
+  container.appendChild(stepperRow);
+  const stepper = stepperRow.querySelector('.bonus-stepper');
+  const stepperStatus = stepperRow.querySelector('.status');
+
+  [0, 1, 2, 3].forEach((n) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bonus-step-btn' + (n === freshMeta.nbBonusesActual ? ' active' : '');
+    btn.textContent = n;
+    btn.addEventListener('click', async () => {
+      if (n === freshMeta.nbBonusesActual) return;
+      setStatus(stepperStatus, 'Saving\u2026');
+      const res = await window.versionmaker.setBonusCount(state.selectedVersion.id, n);
+      if (res.ok) {
+        await renderBonusSection(container, meta);
+      } else {
+        setStatus(stepperStatus, res.error || 'Failed to save.', 'err');
+      }
+    });
+    stepper.appendChild(btn);
+  });
+
+  if (ensureRes.ok && ensureRes.created && ensureRes.created.length) {
+    const note = document.createElement('p');
+    note.className = 'status ok';
+    note.textContent = `Created ${ensureRes.created.length} missing placeholder file(s) below \u2014 replace them when you're ready.`;
+    container.appendChild(note);
+  }
+
+  const filesWrap = document.createElement('div');
+  filesWrap.className = 'bonus-files-list';
+  bonuses.forEach((b) => renderBonusFileCard(filesWrap, b));
+  container.appendChild(filesWrap);
+
+  renderTextConfigField(
+    container,
+    { key: 'nbloopbonus', label: 'Loops Before It Ends', hint: 'max 3', type: 'number', min: 1, max: 3 },
+    freshMeta.nbloopbonus
+  );
+}
+
+function renderBonusFileCard(container, b) {
+  const card = document.createElement('div');
+  card.className = 'bonus-file-card';
+  card.innerHTML = `
+    <div class="bonus-file-card-title">${b.name}</div>
+    <div class="bonus-file-rows"></div>
+  `;
+  container.appendChild(card);
+  const rows = card.querySelector('.bonus-file-rows');
+
+  [
+    { kind: 'video', label: 'Video', has: b.files.hasVideo },
+    { kind: 'sound', label: 'Sound', has: b.files.hasSound },
+  ].forEach(({ kind, label, has }) => {
+    const row = document.createElement('div');
+    row.className = 'bonus-file-row';
+    row.innerHTML = `
+      <span class="bonus-file-label">${label}</span>
+      <span class="bonus-file-state ${has ? 'has' : 'missing'}">${has ? 'Present' : 'Blank'}</span>
+      <button class="btn btn-ghost bonus-file-replace-btn">Replace&hellip;</button>
+      <span class="status"></span>
+    `;
+    rows.appendChild(row);
+    const statusEl = row.querySelector('.status');
+    const stateEl = row.querySelector('.bonus-file-state');
+
+    row.querySelector('.bonus-file-replace-btn').addEventListener('click', async () => {
+      setStatus(statusEl, '');
+      const res = await window.versionmaker.replaceBonusFile(state.selectedVersion.id, b.index, kind);
+      if (res.canceled) return;
+      if (res.ok) {
+        stateEl.textContent = 'Present';
+        stateEl.classList.remove('missing');
+        stateEl.classList.add('has');
+        setStatusWithUndo(statusEl, 'Replaced \u2713', 'ok', async () => {
+          const undoRes = await window.versionmaker.undoBonusFile(state.selectedVersion.id, b.index, kind);
+          if (undoRes.ok) {
+            setStatus(statusEl, 'Reverted \u2713', 'ok');
+          } else {
+            setStatus(statusEl, undoRes.error || 'Could not undo.', 'err');
+          }
+        });
+      } else {
+        setStatus(statusEl, res.error || 'Failed to replace.', 'err');
+      }
+    });
+  });
+}
+
+function renderTextConfigField(container, field, initialValue) {
+  const row = document.createElement('div');
+  row.className = 'config-field';
+  const numAttrs = field.type === 'number'
+    ? `step="1"${field.min !== undefined ? ` min="${field.min}"` : ''}${field.max !== undefined ? ` max="${field.max}"` : ''}`
+    : '';
+  row.innerHTML = `
+    <label class="config-field-label">${field.label}${field.hint ? `<span class="config-field-hint">${field.hint}</span>` : ''}</label>
+    <input type="${field.type === 'number' ? 'number' : 'text'}" class="config-input" ${numAttrs} autocomplete="off" spellcheck="false">
+    <span class="status"></span>
+  `;
+  container.appendChild(row);
+
+  const input = row.querySelector('.config-input');
+  const statusEl = row.querySelector('.status');
+  let currentValue = initialValue;
+  input.value = currentValue;
+
+  const commit = async () => {
+    if (String(input.value) === String(currentValue)) return;
+    setStatus(statusEl, 'Saving\u2026');
+    const res = await window.versionmaker.setConfigField(state.selectedVersion.id, field.key, input.value);
+    if (res.ok) {
+      currentValue = res.value;
+      input.value = currentValue;
+      state.versionDetail.meta[field.key] = currentValue;
+      setStatus(statusEl, 'Saved \u2713', 'ok');
+    } else {
+      setStatus(statusEl, res.error || 'Failed to save.', 'err');
+      input.value = currentValue;
+    }
+  };
+
+  input.addEventListener('blur', commit);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') input.blur();
+  });
+}
+
+function renderReadonlyConfigRow(container, label, value, note) {
+  const row = document.createElement('div');
+  row.className = 'config-readonly';
+  row.innerHTML = `
+    <span class="config-readonly-label">${label}</span>
+    <span class="config-readonly-value">${value}</span>
+    ${note ? `<span class="config-readonly-note">${note}</span>` : ''}
+  `;
+  container.appendChild(row);
+}
+
+function renderColorConfigField(container, field, initialHex) {
+  const wrap = document.createElement('div');
+  wrap.className = 'config-color-field';
+  wrap.innerHTML = `
+    <label class="config-field-label">${field.label}</label>
+    <div class="color-row">
+      <input type="color" class="config-color-picker">
+      <div class="hex-field">
+        <span class="hex-prefix">#</span>
+        <input type="text" class="config-color-hex" maxlength="6" spellcheck="false" autocomplete="off">
+      </div>
+    </div>
+    <span class="status"></span>
+  `;
+  container.appendChild(wrap);
+
+  const picker = wrap.querySelector('.config-color-picker');
+  const hexInput = wrap.querySelector('.config-color-hex');
+  const statusEl = wrap.querySelector('.status');
+
+  const applyHex = (hex) => {
+    const full = to6Digit(`#${stripHash(hex)}`);
+    picker.value = full.toLowerCase();
+    hexInput.value = stripHash(full).toUpperCase();
+    hexInput.classList.remove('invalid');
+  };
+  applyHex(initialHex || '#000000');
+
+  picker.addEventListener('input', () => {
+    hexInput.value = picker.value.replace('#', '').toUpperCase();
+  });
+  picker.addEventListener('change', () => commitColorConfigField(field.key, picker.value, statusEl, applyHex));
+
+  hexInput.addEventListener('input', () => {
+    const raw = hexInput.value.trim().replace('#', '');
+    const valid = /^[0-9A-Fa-f]{3}$|^[0-9A-Fa-f]{6}$/.test(raw);
+    hexInput.classList.toggle('invalid', raw.length > 0 && !valid);
+  });
+  hexInput.addEventListener('change', () => {
+    const raw = hexInput.value.trim().replace('#', '');
+    if (/^[0-9A-Fa-f]{6}$/.test(raw)) {
+      commitColorConfigField(field.key, `#${raw}`, statusEl, applyHex);
+    } else if (/^[0-9A-Fa-f]{3}$/.test(raw)) {
+      commitColorConfigField(field.key, to6Digit(`#${raw}`), statusEl, applyHex);
+    } else {
+      setStatus(statusEl, 'Enter a valid hex color.', 'err');
+    }
+  });
+}
+
+async function commitColorConfigField(key, hexWithHash, statusEl, applyHex) {
+  setStatus(statusEl, 'Saving\u2026');
+  const res = await window.versionmaker.setConfigField(state.selectedVersion.id, key, hexWithHash);
+  if (res.ok) {
+    setStatus(statusEl, 'Saved \u2713', 'ok');
+    applyHex(res.value);
+    state.versionDetail.meta[key] = res.value;
+  } else {
+    setStatus(statusEl, res.error || 'Failed to save.', 'err');
   }
 }
 

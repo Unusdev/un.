@@ -168,6 +168,94 @@ function scanMiscGroup(dirPath, kind) {
   return Array.from(groups.values()).map((g) => ({ ...g, hasHd: !!g.hdFile, hasSd: !!g.sdFile }));
 }
 
+function findArrayLiteralSpan(src, fieldName) {
+  const declRe = new RegExp(`this\\.${fieldName}\\s*=\\s*`);
+  const m = src.match(declRe);
+  if (!m) return null;
+  const startBracket = src.indexOf('[', m.index + m[0].length);
+  if (startBracket === -1) return null;
+
+  let depth = 0;
+  let inStr = null;
+  for (let i = startBracket; i < src.length; i++) {
+    const ch = src[i];
+    if (inStr) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { inStr = ch; continue; }
+    if (ch === '[') depth++;
+    else if (ch === ']') {
+      depth--;
+      if (depth === 0) {
+        let end = i + 1;
+        while (src[end] === ' ') end++;
+        if (src[end] === ';') end++;
+        return { start: m.index, end, arrayStart: startBracket, arrayEnd: i };
+      }
+    }
+  }
+  return null;
+}
+
+function formatBonusArrayLiteral(entries) {
+  if (!entries.length) return 'this.bonusarray = [];';
+  const items = entries.map((e) => {
+    const lines = Object.entries(e).map(([k, v]) => {
+      let valLiteral;
+      if (typeof v === 'string') valLiteral = JSON.stringify(v);
+      else if (typeof v === 'boolean') valLiteral = v ? '!0' : '!1';
+      else valLiteral = String(v);
+      return `      ${k}: ${valLiteral},`;
+    }).join('\n');
+    return `    {\n${lines}\n    }`;
+  }).join(',\n');
+  return `this.bonusarray = [\n${items}\n  ];`;
+}
+
+function stripHashHex(v) {
+  return String(v || '').replace(/^#/, '');
+}
+
+function ensureHashHex(v) {
+  const s = String(v || '');
+  return s.startsWith('#') ? s : `#${s}`;
+}
+
+function bonusVideoFileName(src) {
+  return path.extname(src) ? src : `${src}.mp4`;
+}
+
+function bonusAudioFileName(name) {
+  return path.extname(name) ? name : `${name}.ogg`;
+}
+
+function bonusFilePaths(versionRoot, entry) {
+  const videoDir = path.join(versionRoot, 'video');
+  const soundDir = path.join(versionRoot, 'sound', 'ogg');
+  return {
+    video: entry.src ? path.join(videoDir, bonusVideoFileName(entry.src)) : null,
+    sound: entry.sound ? path.join(soundDir, bonusAudioFileName(entry.sound)) : null,
+  };
+}
+
+function ensureBonusFiles(versionRoot, bonusarray) {
+  const created = [];
+  for (const entry of bonusarray) {
+    const paths = bonusFilePaths(versionRoot, entry);
+    for (const kind of ['video', 'sound']) {
+      const p = paths[kind];
+      if (p && !fs.existsSync(p)) {
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, Buffer.alloc(0));
+        created.push(path.relative(versionRoot, p));
+      }
+    }
+  }
+  return created;
+}
+
 const CONFIG_FIELD_SPECS = {
   name: { type: 'string' },
   version: { type: 'string' },
@@ -200,7 +288,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
         index,
         name: entry.name,
         displayName: humanizeSlug(entry.name),
-        color: entry.color,
+        color: stripHashHex(entry.color),
         uniqsnd: Boolean(entry.uniqsnd),
         files: {
           hasSpriteHd: fs.existsSync(path.join(animeDir, `${entry.name}-sprite-hd.png`)),
@@ -210,6 +298,18 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
           hasSoundB: fs.existsSync(path.join(soundDir, `${entry.name}_b.ogg`)),
         },
       }));
+
+      const bonuses = (app.bonusarray || []).map((entry, index) => {
+        const paths = bonusFilePaths(versionRoot, entry);
+        return {
+          index,
+          name: entry.name || `Bonus ${index + 1}`,
+          files: {
+            hasVideo: paths.video ? fs.existsSync(paths.video) : false,
+            hasSound: paths.sound ? fs.existsSync(paths.sound) : false,
+          },
+        };
+      });
 
       return {
         ok: true,
@@ -223,16 +323,17 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
           totalframe: app.totalframe,
           nbpolo: app.nbpolo,
           nbloopbonus: app.nbloopbonus,
-          colBck: app.colBck,
-          col0: app.col0,
-          col1: app.col1,
-          col2: app.col2,
-          col3: app.col3,
-          col4: app.col4,
+          colBck: ensureHashHex(app.colBck),
+          col0: ensureHashHex(app.col0),
+          col1: ensureHashHex(app.col1),
+          col2: ensureHashHex(app.col2),
+          col3: ensureHashHex(app.col3),
+          col4: ensureHashHex(app.col4),
           nbBeatsActual: (app.animearray || []).length,
           nbBonusesActual: (app.bonusarray || []).length,
         },
         polos,
+        bonuses,
       };
     } catch (err) {
       console.error('[versionmaker] get-version-detail failed:', err);
@@ -313,6 +414,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
 
   ipcMain.handle('versionmaker:set-polo-color', (event, { versionId, index, hex }) => {
     try {
+      hex = stripHashHex(hex);
       if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return { ok: false, error: 'Expected a 6-digit hex color.' };
       const app = loadAppJsObject(versionId);
       const entry = app.animearray && app.animearray[index];
@@ -386,6 +488,184 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       return { ok: true, value: normalized };
     } catch (err) {
       console.error('[versionmaker] set-config-field failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:set-bonus-count', (event, { versionId, count }) => {
+    try {
+      const n = Math.round(Number(count));
+      if (!Number.isFinite(n) || n < 0 || n > 3) return { ok: false, error: 'Must be between 0 and 3.' };
+
+      const app = loadAppJsObject(versionId);
+      const current = Array.isArray(app.bonusarray) ? app.bonusarray : [];
+      const templateShape = current[0] || {
+        name: 'bonus1', src: 'b1-v1-bonus1-hb', code: '1,2,3,4,5', sound: 'bonus1-sound', aspire: 'bonus1-aspire', loop: 1,
+      };
+
+      let next;
+      if (n <= current.length) {
+        next = current.slice(0, n);
+      } else {
+        next = current.slice();
+        for (let i = current.length; i < n; i++) {
+          const idx = i + 1;
+          const clone = { ...templateShape };
+          clone.name = `bonus${idx}`;
+          if ('src' in clone) clone.src = `b${idx}-v1-bonus${idx}-hb`;
+          if ('sound' in clone) clone.sound = `bonus${idx}-sound`;
+          next.push(clone);
+        }
+      }
+
+      const appJsPath = resolveVersionPath(versionId, 'app.js');
+      const src = fs.readFileSync(appJsPath, 'utf8');
+      const span = findArrayLiteralSpan(src, 'bonusarray');
+      if (!span) return { ok: false, error: "Couldn't find this.bonusarray in app.js." };
+
+      const literal = formatBonusArrayLiteral(next);
+      const patched = src.slice(0, span.start) + literal + src.slice(span.end);
+      fs.writeFileSync(appJsPath, patched, 'utf8');
+
+      const versionRoot = resolveVersionPath(versionId);
+      const createdFiles = ensureBonusFiles(versionRoot, next);
+
+      return { ok: true, count: next.length, addedPlaceholders: n > current.length, createdFiles };
+    } catch (err) {
+      console.error('[versionmaker] set-bonus-count failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:ensure-bonus-files', (event, { versionId }) => {
+    try {
+      const app = loadAppJsObject(versionId);
+      const versionRoot = resolveVersionPath(versionId);
+      const created = ensureBonusFiles(versionRoot, app.bonusarray || []);
+      return { ok: true, created };
+    } catch (err) {
+      console.error('[versionmaker] ensure-bonus-files failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:get-bonus-file', (event, { versionId, index, kind }) => {
+    try {
+      const app = loadAppJsObject(versionId);
+      const entry = app.bonusarray && app.bonusarray[index];
+      if (!entry) return { ok: false, error: 'Bonus not found.' };
+
+      const versionRoot = resolveVersionPath(versionId);
+      const paths = bonusFilePaths(versionRoot, entry);
+      const filePath = paths[kind];
+      if (!filePath) return { ok: false, error: `No ${kind} configured for this bonus.` };
+      if (!fs.existsSync(filePath)) return { ok: false, error: 'File not found.' };
+
+      const buf = fs.readFileSync(filePath);
+      if (buf.length === 0) return { ok: false, error: 'This is a blank placeholder file.' };
+
+      const ext = path.extname(filePath).slice(1).toLowerCase();
+      const mimeMap = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', ogg: 'audio/ogg' };
+      const mime = mimeMap[ext] || 'application/octet-stream';
+      return { ok: true, dataUrl: `data:${mime};base64,${buf.toString('base64')}` };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:replace-bonus-file', async (event, { versionId, index, kind }) => {
+    try {
+      const app = loadAppJsObject(versionId);
+      const entry = app.bonusarray && app.bonusarray[index];
+      if (!entry) return { ok: false, error: 'Bonus not found.' };
+
+      const versionRoot = resolveVersionPath(versionId);
+      const paths = bonusFilePaths(versionRoot, entry);
+      const targetPath = paths[kind];
+      if (!targetPath) return { ok: false, error: `No ${kind} configured for this bonus.` };
+
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const filters = kind === 'video'
+        ? [{ name: 'Video', extensions: ['mp4', 'mov', 'webm'] }]
+        : [{ name: 'OGG Audio', extensions: ['ogg'] }];
+      const result = await dialog.showOpenDialog(win, { title: 'Choose Replacement', properties: ['openFile'], filters });
+      if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
+
+      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+      const key = `bonus:${versionId}:${index}:${kind}`;
+      const snapshot = snapshotFiles([targetPath]);
+      fs.copyFileSync(result.filePaths[0], targetPath);
+      undoStore.set(key, snapshot);
+
+      return { ok: true, undoable: true };
+    } catch (err) {
+      console.error('[versionmaker] replace-bonus-file failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:undo-bonus-file', (event, { versionId, index, kind }) => {
+    const key = `bonus:${versionId}:${index}:${kind}`;
+    const snapshot = undoStore.get(key);
+    if (!snapshot) return { ok: false, error: 'Nothing to undo.' };
+    try {
+      restoreSnapshot(snapshot);
+      undoStore.delete(key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:add-beat', (event, { versionId }) => {
+    try {
+      const app = loadAppJsObject(versionId);
+      const arr = Array.isArray(app.animearray) ? app.animearray : [];
+
+      let maxNum = 0;
+      for (const e of arr) {
+        const m = String(e.name || '').match(/^(\d+)_/);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      }
+      const nextNum = maxNum + 1;
+      const newName = `${nextNum}_polo`;
+
+      if (arr.some((e) => e.name === newName)) {
+        return { ok: false, error: `"${newName}" already exists.` };
+      }
+
+      const appJsPath = resolveVersionPath(versionId, 'app.js');
+      const src = fs.readFileSync(appJsPath, 'utf8');
+      const span = findArrayLiteralSpan(src, 'animearray');
+      if (!span) return { ok: false, error: "Couldn't find this.animearray in app.js." };
+
+      const body = src.slice(span.arrayStart + 1, span.arrayEnd);
+      const trimmedBody = body.replace(/\s+$/, '');
+      const needsComma = trimmedBody.length > 0 && !/,\s*$/.test(trimmedBody);
+      const entryText = `{\n            name: "${newName}",\n            color: "FFFFFF",\n            uniqsnd: !0\n        }`;
+      const newBody = `${trimmedBody}${needsComma ? ',' : ''}\n        ${entryText}\n    `;
+      const patchedSrc = src.slice(0, span.arrayStart + 1) + newBody + src.slice(span.arrayEnd);
+      fs.writeFileSync(appJsPath, patchedSrc, 'utf8');
+
+      const versionRoot = resolveVersionPath(versionId);
+      const animeDir = path.join(versionRoot, 'anime');
+      const soundDir = path.join(versionRoot, 'sound', 'ogg');
+      const createdFiles = [];
+      const touch = (p) => {
+        if (!fs.existsSync(p)) {
+          fs.mkdirSync(path.dirname(p), { recursive: true });
+          fs.writeFileSync(p, Buffer.alloc(0));
+          createdFiles.push(path.relative(versionRoot, p));
+        }
+      };
+      touch(path.join(animeDir, `${newName}-sprite-hd.png`));
+      touch(path.join(animeDir, `${newName}-sprite.png`));
+      touch(path.join(animeDir, `${newName}.json`));
+      touch(path.join(soundDir, `${newName}_a.ogg`));
+
+      return { ok: true, name: newName, displayName: humanizeSlug(newName), createdFiles };
+    } catch (err) {
+      console.error('[versionmaker] add-beat failed:', err);
       return { ok: false, error: String(err.message || err) };
     }
   });
