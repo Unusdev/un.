@@ -6,6 +6,8 @@ const state = {
   currentPoloIndex: null,
 };
 
+let hasWarnedBeatRemoval = false;
+
 const els = {
   backBtn: document.getElementById('backBtn'),
   screens: {
@@ -632,29 +634,66 @@ function renderBeatsRow(container, count) {
   row.innerHTML = `
     <span class="config-readonly-label">Number Of Beats</span>
     <span class="config-readonly-value"></span>
-    <span class="config-readonly-note">Add-only for now \u2014 existing polos are never removed here.</span>
-    <button class="btn btn-ghost add-beat-btn">Add Beat</button>
+    <span class="config-readonly-note">Removing only unlists the last polo from the game \u2014 its files stay on disk untouched, and it can come back later.</span>
+    <div class="beats-btn-row">
+      <button class="btn btn-ghost remove-beat-btn">Remove Last</button>
+      <button class="btn btn-ghost add-beat-btn">Add Beat</button>
+    </div>
     <span class="status"></span>
   `;
   container.appendChild(row);
 
   const valueEl = row.querySelector('.config-readonly-value');
-  const btn = row.querySelector('.add-beat-btn');
+  const addBtn = row.querySelector('.add-beat-btn');
+  const removeBtn = row.querySelector('.remove-beat-btn');
   const statusEl = row.querySelector('.status');
-  valueEl.textContent = count;
+  let currentCount = count;
+  valueEl.textContent = currentCount;
+  removeBtn.disabled = currentCount <= 0;
 
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
+  addBtn.addEventListener('click', async () => {
+    addBtn.disabled = true;
     setStatus(statusEl, 'Adding\u2026');
     const res = await window.versionmaker.addBeat(state.selectedVersion.id);
     if (res.ok) {
-      valueEl.textContent = String(Number(valueEl.textContent) + 1);
-      setStatus(statusEl, `Added "${res.displayName}" \u2014 open it from Polos to finish setting it up.`, 'ok');
+      currentCount += 1;
+      valueEl.textContent = currentCount;
+      removeBtn.disabled = currentCount <= 0;
+      setStatus(
+        statusEl,
+        res.restored
+          ? `Restored "${res.displayName}" \u2014 its existing files were reused as-is, nothing was overwritten.`
+          : `Added "${res.displayName}" \u2014 open it from Polos to finish setting it up.`,
+        'ok'
+      );
       await loadVersionDetail();
     } else {
       setStatus(statusEl, res.error || 'Failed to add.', 'err');
     }
-    btn.disabled = false;
+    addBtn.disabled = false;
+  });
+
+  removeBtn.addEventListener('click', async () => {
+    if (currentCount <= 0) return;
+    if (!hasWarnedBeatRemoval) {
+      const proceed = confirm(
+        "Remove the last polo from the game? Its files stay on disk exactly as they are \u2014 only the reference in app.js is removed.\n\nThis won't ask again this session."
+      );
+      if (!proceed) return;
+      hasWarnedBeatRemoval = true;
+    }
+    removeBtn.disabled = true;
+    setStatus(statusEl, 'Removing\u2026');
+    const res = await window.versionmaker.removeBeat(state.selectedVersion.id);
+    if (res.ok) {
+      currentCount -= 1;
+      valueEl.textContent = currentCount;
+      setStatus(statusEl, `Removed "${res.displayName}" from the game \u2014 its files are untouched.`, 'ok');
+      await loadVersionDetail();
+    } else {
+      setStatus(statusEl, res.error || 'Failed to remove.', 'err');
+    }
+    removeBtn.disabled = currentCount <= 0;
   });
 }
 
@@ -821,6 +860,7 @@ function renderColorConfigField(container, field, initialHex) {
   wrap.innerHTML = `
     <label class="config-field-label">${field.label}</label>
     <div class="color-row">
+      <span class="swatch-preview"></span>
       <input type="color" class="config-color-picker">
       <div class="hex-field">
         <span class="hex-prefix">#</span>
@@ -831,6 +871,7 @@ function renderColorConfigField(container, field, initialHex) {
   `;
   container.appendChild(wrap);
 
+  const swatch = wrap.querySelector('.swatch-preview');
   const picker = wrap.querySelector('.config-color-picker');
   const hexInput = wrap.querySelector('.config-color-hex');
   const statusEl = wrap.querySelector('.status');
@@ -840,6 +881,7 @@ function renderColorConfigField(container, field, initialHex) {
     picker.value = full.toLowerCase();
     hexInput.value = stripHash(full).toUpperCase();
     hexInput.classList.remove('invalid');
+    swatch.style.background = full.toLowerCase();
   };
   applyHex(initialHex || '#000000');
 
@@ -852,6 +894,7 @@ function renderColorConfigField(container, field, initialHex) {
     const raw = hexInput.value.trim().replace('#', '');
     const valid = /^[0-9A-Fa-f]{3}$|^[0-9A-Fa-f]{6}$/.test(raw);
     hexInput.classList.toggle('invalid', raw.length > 0 && !valid);
+    if (valid) swatch.style.background = to6Digit(`#${raw}`).toLowerCase();
   });
   hexInput.addEventListener('change', () => {
     const raw = hexInput.value.trim().replace('#', '');

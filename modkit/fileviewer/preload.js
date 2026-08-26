@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('versionmaker', {
   listVersions: () => ipcRenderer.invoke('versionmaker:list-versions'),
   getVersionDetail: (versionId) => ipcRenderer.invoke('versionmaker:get-version-detail', { versionId }),
   addBeat: (versionId) => ipcRenderer.invoke('versionmaker:add-beat', { versionId }),
+  removeBeat: (versionId) => ipcRenderer.invoke('versionmaker:remove-beat', { versionId }),
   setConfigField: (versionId, field, value) =>
     ipcRenderer.invoke('versionmaker:set-config-field', { versionId, field, value }),
   setBonusCount: (versionId, count) =>

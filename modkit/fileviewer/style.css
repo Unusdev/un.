@@ -245,6 +245,15 @@ html, body {
 }
 
 .color-row { display: flex; align-items: center; gap: 12px; }
+.swatch-preview {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+  display: block;
+}
 #editorColorPicker {
   -webkit-appearance: none; appearance: none;
   width: 40px; height: 40px; padding: 0;
@@ -409,7 +418,8 @@ html, body {
 .config-readonly-label { font-size: 11.5px; font-weight: 700; color: var(--text-dim); }
 .config-readonly-value { font-size: 18px; font-weight: 800; color: var(--text); }
 .config-readonly-note { font-size: 10.5px; color: var(--text-faint); line-height: 1.5; }
-.add-beat-btn { align-self: flex-start; margin-top: 8px; }
+.beats-btn-row { display: flex; gap: 8px; margin-top: 8px; }
+.beats-btn-row .btn { flex: 1; }
 
 .bonus-stepper { display: flex; gap: 8px; }
 .bonus-step-btn {

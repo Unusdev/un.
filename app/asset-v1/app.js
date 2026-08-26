@@ -18,7 +18,7 @@ var app = new function () {
     this.spritepicto = "game-picto.png";
     this.colBck = "#E1AFD2";
     this.col0 = "#E1AFD2";
-    this.col1 = "#E1AFD2";
+    this.col1 = "#ff94df";
     this.col2 = "#E1AFD2";
     this.col3 = "#be74a8";
     this.col4 = "#2A1326";
@@ -46,86 +46,6 @@ var app = new function () {
         },
         {
             name: "05_big-chunkz",
-            color: "E1AFD2",
-            uniqsnd: !1
-        },
-        {
-            name: "06_anotha-dew",
-            color: "B3003E",
-            uniqsnd: !0
-        },
-        {
-            name: "07_tj-weirdo",
-            color: "B3003E",
-            uniqsnd: !0
-        },
-        {
-            name: "08_dawg-leo",
-            color: "B3003E",
-            uniqsnd: !1
-        },
-        {
-            name: "09_dj-flex",
-            color: "B3003E",
-            uniqsnd: !0
-        },
-        {
-            name: "10_10ft-edgy",
-            color: "B3003E",
-            uniqsnd: !0
-        },
-        {
-            name: "11_flakey-flake",
-            color: "2D9596",
-            uniqsnd: !0
-        },
-        {
-            name: "12_lil-g6",
-            color: "2D9596",
-            uniqsnd: !0
-        },
-        {
-            name: "13_locky-bag",
-            color: "2D9596",
-            uniqsnd: !1
-        },
-        {
-            name: "14_young-pebble",
-            color: "2D9596",
-            uniqsnd: !1
-        },
-        {
-            name: "15_skeetlezz",
-            color: "2D9596",
-            uniqsnd: !0
-        },
-        {
-            name: "16_chief-wayne",
-            color: "EDC758",
-            uniqsnd: !1
-        },
-        {
-            name: "17_mooky-killz",
-            color: "000000",
-            uniqsnd: !0
-        },
-        {
-            name: "18_emcee-jacky",
-            color: "EDC758",
-            uniqsnd: !1
-        },
-        {
-            name: "19_jiggy-yo-shi",
-            color: "EDC758",
-            uniqsnd: !1
-        },
-        {
-            name: "20_blessed-mony",
-            color: "EDC758",
-            uniqsnd: !0
-        },
-        {
-            name: "21_polo",
             color: "FFFFFF",
             uniqsnd: !0
         }

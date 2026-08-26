@@ -240,6 +240,26 @@ function bonusFilePaths(versionRoot, entry) {
   };
 }
 
+function scanPoloFileNames(versionRoot) {
+  const animeDir = path.join(versionRoot, 'anime');
+  const soundDir = path.join(versionRoot, 'sound', 'ogg');
+  const names = new Set();
+
+  if (fs.existsSync(animeDir)) {
+    for (const f of fs.readdirSync(animeDir)) {
+      const m = f.match(/^(\d+_.+?)(-sprite-hd\.png|-sprite\.png|\.json)$/);
+      if (m) names.add(m[1]);
+    }
+  }
+  if (fs.existsSync(soundDir)) {
+    for (const f of fs.readdirSync(soundDir)) {
+      const m = f.match(/^(\d+_.+?)_[ab]\.ogg$/);
+      if (m) names.add(m[1]);
+    }
+  }
+  return names;
+}
+
 function ensureBonusFiles(versionRoot, bonusarray) {
   const created = [];
   for (const entry of bonusarray) {
@@ -376,6 +396,14 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       queueIfExists(path.join(animeDir, `${oldName}.json`), path.join(animeDir, `${newName}.json`));
       queueIfExists(path.join(soundDir, `${oldName}_a.ogg`), path.join(soundDir, `${newName}_a.ogg`));
       queueIfExists(path.join(soundDir, `${oldName}_b.ogg`), path.join(soundDir, `${newName}_b.ogg`));
+
+      const blocked = renames.find(([, to]) => fs.existsSync(to));
+      if (blocked) {
+        return {
+          ok: false,
+          error: `A file already exists at "${path.relative(versionRoot, blocked[1])}". This name may belong to a previously removed polo — choose a different name, or manually delete/move that file first.`,
+        };
+      }
 
       const done = [];
       try {
@@ -621,17 +649,36 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
     try {
       const app = loadAppJsObject(versionId);
       const arr = Array.isArray(app.animearray) ? app.animearray : [];
+      const versionRoot = resolveVersionPath(versionId);
+      const animeDir = path.join(versionRoot, 'anime');
+      const soundDir = path.join(versionRoot, 'sound', 'ogg');
 
-      let maxNum = 0;
-      for (const e of arr) {
-        const m = String(e.name || '').match(/^(\d+)_/);
-        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      const acknowledged = new Set(arr.map((e) => e.name));
+      const onDisk = scanPoloFileNames(versionRoot);
+      const orphans = Array.from(onDisk).filter((n) => !acknowledged.has(n));
+
+      let targetName;
+      let restored = false;
+
+      if (orphans.length > 0) {
+        orphans.sort((a, b) => {
+          const na = parseInt((a.match(/^(\d+)_/) || [0, '0'])[1], 10);
+          const nb = parseInt((b.match(/^(\d+)_/) || [0, '0'])[1], 10);
+          return na - nb;
+        });
+        targetName = orphans[0];
+        restored = true;
+      } else {
+        let maxNum = 0;
+        for (const n of new Set([...acknowledged, ...onDisk])) {
+          const m = String(n).match(/^(\d+)_/);
+          if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+        }
+        targetName = `${maxNum + 1}_polo`;
       }
-      const nextNum = maxNum + 1;
-      const newName = `${nextNum}_polo`;
 
-      if (arr.some((e) => e.name === newName)) {
-        return { ok: false, error: `"${newName}" already exists.` };
+      if (acknowledged.has(targetName)) {
+        return { ok: false, error: `"${targetName}" already exists.` };
       }
 
       const appJsPath = resolveVersionPath(versionId, 'app.js');
@@ -642,14 +689,11 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const body = src.slice(span.arrayStart + 1, span.arrayEnd);
       const trimmedBody = body.replace(/\s+$/, '');
       const needsComma = trimmedBody.length > 0 && !/,\s*$/.test(trimmedBody);
-      const entryText = `{\n            name: "${newName}",\n            color: "FFFFFF",\n            uniqsnd: !0\n        }`;
+      const entryText = `{\n            name: "${targetName}",\n            color: "FFFFFF",\n            uniqsnd: !0\n        }`;
       const newBody = `${trimmedBody}${needsComma ? ',' : ''}\n        ${entryText}\n    `;
       const patchedSrc = src.slice(0, span.arrayStart + 1) + newBody + src.slice(span.arrayEnd);
       fs.writeFileSync(appJsPath, patchedSrc, 'utf8');
 
-      const versionRoot = resolveVersionPath(versionId);
-      const animeDir = path.join(versionRoot, 'anime');
-      const soundDir = path.join(versionRoot, 'sound', 'ogg');
       const createdFiles = [];
       const touch = (p) => {
         if (!fs.existsSync(p)) {
@@ -658,14 +702,47 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
           createdFiles.push(path.relative(versionRoot, p));
         }
       };
-      touch(path.join(animeDir, `${newName}-sprite-hd.png`));
-      touch(path.join(animeDir, `${newName}-sprite.png`));
-      touch(path.join(animeDir, `${newName}.json`));
-      touch(path.join(soundDir, `${newName}_a.ogg`));
+      touch(path.join(animeDir, `${targetName}-sprite-hd.png`));
+      touch(path.join(animeDir, `${targetName}-sprite.png`));
+      touch(path.join(animeDir, `${targetName}.json`));
+      touch(path.join(soundDir, `${targetName}_a.ogg`));
 
-      return { ok: true, name: newName, displayName: humanizeSlug(newName), createdFiles };
+      return { ok: true, name: targetName, displayName: humanizeSlug(targetName), restored, createdFiles };
     } catch (err) {
       console.error('[versionmaker] add-beat failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:remove-beat', (event, { versionId }) => {
+    try {
+      const app = loadAppJsObject(versionId);
+      const arr = Array.isArray(app.animearray) ? app.animearray : [];
+      if (!arr.length) return { ok: false, error: 'No polos to remove.' };
+      const last = arr[arr.length - 1];
+
+      const appJsPath = resolveVersionPath(versionId, 'app.js');
+      const src = fs.readFileSync(appJsPath, 'utf8');
+      const span = findArrayLiteralSpan(src, 'animearray');
+      if (!span) return { ok: false, error: "Couldn't find this.animearray in app.js." };
+
+      const body = src.slice(span.arrayStart + 1, span.arrayEnd);
+      const lastClose = body.lastIndexOf('}');
+      if (lastClose === -1) return { ok: false, error: 'Malformed animearray.' };
+      const lastOpen = body.lastIndexOf('{', lastClose);
+      if (lastOpen === -1) return { ok: false, error: 'Malformed animearray.' };
+
+      const rawBefore = body.slice(0, lastOpen);
+      const before = rawBefore.replace(/,(\s*)$/, '$1');
+      const after = body.slice(lastClose + 1);
+      const newBody = before + after;
+
+      const patchedSrc = src.slice(0, span.arrayStart + 1) + newBody + src.slice(span.arrayEnd);
+      fs.writeFileSync(appJsPath, patchedSrc, 'utf8');
+
+      return { ok: true, name: last.name, displayName: humanizeSlug(last.name) };
+    } catch (err) {
+      console.error('[versionmaker] remove-beat failed:', err);
       return { ok: false, error: String(err.message || err) };
     }
   });
