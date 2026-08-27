@@ -48,6 +48,81 @@ var app = new function () {
             name: "05_big-chunkz",
             color: "FFFFFF",
             uniqsnd: !0
+        },
+        {
+            name: "06_anotha-dew",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "07_tj-weirdo",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "08_dawg-leo",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "8_polo",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "09_dj-flex",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "9_polo",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "10_10ft-edgy",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "10_polo",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "11_flakey-flake",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "12_lil-g6",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "13_locky-bag",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "14_young-pebble",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "15_skeetlezz",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "16_chief-wayne",
+            color: "FFFFFF",
+            uniqsnd: !0
+        },
+        {
+            name: "17_mooky-killz",
+            color: "FFFFFF",
+            uniqsnd: !0
         }
     ];
 

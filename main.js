@@ -7,23 +7,37 @@ const {
   ipcMain
 } = require("electron");
 const path = require("path");
-const { registerFileViewer, openFileViewer, isFileViewerOpen } = require("./modkit/fileviewer/window");
-const { registerDesktop, openDesktop } = require("./modkit/desktop/window");
-const { registerAnimeEditor, openAnimeEditor, isAnimeEditorOpen } = require("./modkit/animeeditor/window");
-const { openSSMaker, isSSMakerOpen } = require("./modkit/ssmaker/window");
+const {
+  registerFileViewer,
+  openFileViewer,
+  isFileViewerOpen
+} = require("./modkit/fileviewer/window");
+const {
+  registerDesktop,
+  openDesktop
+} = require("./modkit/desktop/window");
+const {
+  registerAnimeEditor,
+  openAnimeEditor,
+  isAnimeEditorOpen
+} = require("./modkit/animeeditor/window");
 const { registerUnconfig } = require("./modkit/unconfig/window");
 
 let mainWindow;
 let menu;
+
 app.textlist = {
   "txt.quitAppConfirm": "Do you really want to quit Incredibox?",
   "bt.quit": "Quit",
   "bt.cancel": "Cancel"
 };
+
 app.name = "Incredibox";
+
 ipcMain.on("get-locale", (event) => {
   event.returnValue = app.getLocale();
 });
+
 let splashWindow;
 
 function createSplashWindow() {
@@ -37,10 +51,15 @@ function createSplashWindow() {
       autoplayPolicy: "no-user-gesture-required"
     }
   });
-  splashWindow.loadFile(path.join(__dirname, "app", "splash.html"));
+
+  splashWindow.loadFile(
+    path.join(__dirname, "app", "splash.html")
+  );
+
   splashWindow.once("ready-to-show", () => {
     splashWindow.show();
   });
+
   splashWindow.on("closed", () => {
     splashWindow = null;
     createWindow();
@@ -66,22 +85,24 @@ function createWindow() {
       sandbox: false
     }
   });
+
   mainWindow.loadFile(
     path.join(__dirname, "app", "index.html")
   );
+
   mainWindow.webContents.closeDevTools();
-  
-  mainWindow.once(
-    "ready-to-show",
-    () => {
-      mainWindow.show();
-    }
-  );
+
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.show();
+  });
+
   menu = Menu.buildFromTemplate(myMenu);
   Menu.setApplicationMenu(menu);
+
   mainWindow.on("close", (event) => {
     if (!app.quitting) {
       event.preventDefault();
+
       if (process.platform === "darwin") {
         dialog.showMessageBox(mainWindow, {
           type: "question",
@@ -207,11 +228,14 @@ app.whenReady().then(() => {
       // mods: path.join(__dirname, "mods"),
     }
   });
+
   registerAnimeEditor(ipcMain);
+
   registerUnconfig(ipcMain, {
     sndDir: path.join(__dirname, "app", "snd"),
     cssFile: path.join(__dirname, "app", "css", "style.min.css")
   });
+
   registerDesktop(ipcMain, {
     BrowserWindow,
     tools: [
@@ -230,24 +254,18 @@ app.whenReady().then(() => {
         isRunning: () => isAnimeEditorOpen()
       },
       {
-        id: "ssmaker",
-        label: "Sprite Sheet Maker",
-        icon: "spriteicon.png",
-        launch: (BW) => openSSMaker(BW),
-        isRunning: () => isSSMakerOpen()
-      },
-      {
         id: "unconfig",
         label: "Config",
         icon: "unconfigicon.png"
         // no launch/isRunning — unconfig only runs embedded in the
         // Modkit Desktop dock, it doesn't open as a standalone window.
       }
-      // add more tools here later, e.g.:
-      // { id: "soundeditor", label: "Sound Editor", icon: "🎚️", launch: (BW) => openSoundEditor(BW), isRunning: () => isSoundEditorOpen() },
+      // add more tools here later
     ]
   });
+
   createSplashWindow();
+
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
