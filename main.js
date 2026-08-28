@@ -38,34 +38,6 @@ ipcMain.on("get-locale", (event) => {
   event.returnValue = app.getLocale();
 });
 
-let splashWindow;
-
-function createSplashWindow() {
-  splashWindow = new BrowserWindow({
-    width: 1280,
-    height: 720,
-    frame: false,
-    backgroundColor: "#000000",
-    show: false,
-    webPreferences: {
-      autoplayPolicy: "no-user-gesture-required"
-    }
-  });
-
-  splashWindow.loadFile(
-    path.join(__dirname, "app", "splash.html")
-  );
-
-  splashWindow.once("ready-to-show", () => {
-    splashWindow.show();
-  });
-
-  splashWindow.on("closed", () => {
-    splashWindow = null;
-    createWindow();
-  });
-}
-
 function createWindow() {
   mainWindow = new BrowserWindow({
     title: "Incredibox",
@@ -224,8 +196,6 @@ app.whenReady().then(() => {
     roots: {
       app: path.join(__dirname, "app"),
       assets: path.join(__dirname, "app", "asset-v2")
-      // add "mods" here once you create a mods/ folder:
-      // mods: path.join(__dirname, "mods"),
     }
   });
 
@@ -257,14 +227,11 @@ app.whenReady().then(() => {
         id: "unconfig",
         label: "Config",
         icon: "unconfigicon.png"
-        // no launch/isRunning — unconfig only runs embedded in the
-        // Modkit Desktop dock, it doesn't open as a standalone window.
       }
-      // add more tools here later
     ]
   });
 
-  createSplashWindow();
+  createWindow();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

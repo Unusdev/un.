@@ -5721,6 +5721,23 @@ video::-webkit-media-controls {
     cursor: pointer
 }
 
+#home-bt-credits {
+    position: relative;
+    left: -850px;
+    top: -300px;
+
+    opacity: 0;
+    animation: musicFadeIn 1s ease forwards;
+    animation-delay: 7s;
+}
+
+#home-bt-credits .bck img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
 #home-bt-music {
     position: relative;
     left: -800px;
