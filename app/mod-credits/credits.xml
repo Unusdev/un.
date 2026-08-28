@@ -1,53 +1,56 @@
-```xml
+<?xml version="1.0" encoding="UTF-8"?>
+
 <!--
 UBM CREDITS
+-->
 
 <credits>
 
-  <page
-    noImage="true"
-    image=""
-    title="UBM"
-    text="UBM — UBM Builds Mods(!line)(!line)A modding environment made for creating, exploring, and experimenting with Incredibox mods.(!line)(!line)(!hr)(!line)(!italic/Created by Unus.)"
-  />
+    <page
+        noImage="true"
+        image=""
+        title="UBM"
+        text="UBM — UBM Builds Mods(!line)(!line)A modding environment made for creating, exploring, and experimenting with Incredibox mods.(!line)(!line)(!hr)(!line)(!italic/Created by Unus.)"
+    />
 
-  <page
-    noImage="true"
-    image=""
-    title="About UBM"
-    text="UBM is more than a modding tool.(!line)(!line)It brings together tools for mod creation, file editing, animation, sprite sheets, and more in one unified environment.(!line)(!line)(!bold/Rizal) is the first major UBM release, introducing the foundation for everything that comes next."
-  />
+    <page
+        noImage="true"
+        image=""
+        title="About UBM"
+        text="UBM is more than a modding tool.(!line)(!line)It brings together tools for mod creation, file editing, animation, sprite sheets, and more in one unified environment.(!line)(!line)(!bold/Rizal) is the first major UBM release, introducing the foundation for everything that comes next."
+    />
 
-  <page
-    noImage="true"
-    image=""
-    title="Tools"
-    text="(!bold/Desktop Modkit)(!line)Create and manage your modding workspace.(!line)(!line)(!bold/File Viewer)(!line)Inspect, replace, and remove files from your project.(!line)(!line)(!bold/unAnimate)(!line)Create and edit character animations.(!line)(!line)(!bold/Sprite Sheet Maker)(!line)Build sprite sheets for your projects."
-  />
+    <page
+        noImage="true"
+        image=""
+        title="Tools"
+        text="(!bold/Desktop Modkit)(!line)Create and manage your modding workspace.(!line)(!line)(!bold/File Viewer)(!line)Inspect, replace, and remove files from your project.(!line)(!line)(!bold/unAnimate)(!line)Create and edit character animations.(!line)(!line)(!bold/Sprite Sheet Maker)(!line)Build sprite sheets for your projects."
+    />
 
-  <page
-    noImage="true"
-    image=""
-    title="The UBM Team"
-    text="(!bold/Unus) — Creator, developer, designer, and maintainer of UBM.(!line)(!line)UBM is built independently with the goal of giving Incredibox creators a simple place to experiment and build their own ideas.(!line)(!line)(!hr)(!line)(!italic/Thank you for using UBM!)"
-  />
+    <page
+        noImage="true"
+        image=""
+        title="The UBM Team"
+        text="(!bold/Unus) — Creator, developer, designer, and maintainer of UBM.(!line)(!line)UBM is built independently with the goal of giving Incredibox creators a simple place to experiment and build their own ideas.(!line)(!line)(!hr)(!line)(!italic/Thank you for using UBM!)"
+    />
 
-  <page
-    noImage="true"
-    image=""
-    title="Special Thanks"
-    text="(!bold/So Far So Good)(!line)For creating Incredibox and the original experience that inspired the modding community.(!line)(!line)(!bold/The Incredibox Community)(!line)For the mods, tools, experiments, sounds, art, and ideas that continue to make the community interesting.(!line)(!line)(!hr)(!line)UBM would not exist without the creativity surrounding Incredibox."
-  />
+    <page
+        noImage="true"
+        image=""
+        title="Special Thanks"
+        text="(!bold/So Far So Good)(!line)For creating Incredibox and the original experience that inspired the modding community.(!line)(!line)(!bold/The Incredibox Community)(!line)For the mods, tools, experiments, sounds, art, and ideas that continue to make the community interesting.(!line)(!line)(!hr)(!line)UBM would not exist without the creativity surrounding Incredibox."
+    />
 
-  <page
-    noImage="true"
-    image=""
-    title="Support UBM"
-    text="Want to follow the development of UBM?(!line)(!line)(!button/#f28c28/social_youtube.png/https://www.youtube.com/@Unusdev/UBM on YouTube)(!line)(!line)(!italic/More UBM links and projects coming soon.)"
-  />
+    <page
+        noImage="true"
+        image=""
+        title="Support UBM"
+        text="Want to follow the development of UBM?(!line)(!line)(!button/#f28c28|social_youtube.png|https://www.youtube.com/@Unusdev/UBM|UBM on YouTube)(!line)(!line)(!italic/More UBM links and projects coming soon.)"
+    />
 
 </credits>
 
-<!-- UBM Builds Mods.
-     Please respect the original creators and also give credit when you're using this build, thanksss ^-^. -->
-```
+<!--
+UBM Builds Mods.
+Please respect the original creators and also give credit when you're using this build, thanksss ^-^.
+-->
