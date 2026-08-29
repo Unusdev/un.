@@ -35,23 +35,113 @@
     <section class="card">
       <div class="card-head">
         <h2>Background Color</h2>
-        <p>Changes the game's dark-mode background. Restart Incredibox to see it applied.</p>
+        <p>Changes the game's background for each theme. Restart Incredibox to see it applied.</p>
       </div>
       <div class="card-body">
-        <div class="color-row">
-          <input type="color" id="colorPicker" value="#111111">
-          <div class="hex-field">
-            <span class="hex-prefix">#</span>
-            <input type="text" id="colorHex" maxlength="6" placeholder="111111" spellcheck="false" autocomplete="off">
+
+        <div class="color-block">
+          <p class="subhead">Dark Mode</p>
+          <div class="color-row">
+            <input type="color" id="colorPickerDark" value="#111111">
+            <div class="hex-field">
+              <span class="hex-prefix">#</span>
+              <input type="text" id="colorHexDark" maxlength="6" placeholder="111111" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="swatch-preview" id="swatchDark"></div>
           </div>
-          <div class="swatch-preview" id="swatchPreview"></div>
+          <div class="card-footer">
+            <button class="btn btn-primary" id="applyColorDarkBtn">Apply</button>
+            <p class="status" id="colorStatusDark"></p>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="color-block">
+          <p class="subhead">Light Mode</p>
+          <div class="color-row">
+            <input type="color" id="colorPickerLight" value="#fafafa">
+            <div class="hex-field">
+              <span class="hex-prefix">#</span>
+              <input type="text" id="colorHexLight" maxlength="6" placeholder="FAFAFA" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="swatch-preview" id="swatchLight"></div>
+          </div>
+          <div class="card-footer">
+            <button class="btn btn-primary" id="applyColorLightBtn">Apply</button>
+            <p class="status" id="colorStatusLight"></p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Text &amp; Labels</h2>
+        <p>Edit a handful of in-game strings, including the label on the theme toggle.</p>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label for="fieldBaseline">Baseline</label>
+          <input type="text" class="text-input" id="fieldBaseline" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="fieldTagline">Tagline</label>
+          <input type="text" class="text-input" id="fieldTagline" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="fieldVersionHeadline">Version Headline</label>
+          <input type="text" class="text-input" id="fieldVersionHeadline" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="fieldVersionJoy">Version Joy</label>
+          <input type="text" class="text-input" id="fieldVersionJoy" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="fieldDarkModeLabel">Dark Mode Label</label>
+          <input type="text" class="text-input" id="fieldDarkModeLabel" spellcheck="false">
         </div>
         <div class="card-footer">
-          <button class="btn btn-primary" id="applyColorBtn">Apply</button>
-          <p class="status" id="colorStatus"></p>
+          <button class="btn btn-primary" id="saveTextBtn">Save Text</button>
+          <p class="status" id="textStatus"></p>
         </div>
       </div>
     </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Credits</h2>
+        <p>Only the first credits page can be customized. Add yourself or your mod team here.</p>
+      </div>
+      <div class="card-body">
+        <div class="credits-image-row">
+          <div class="credits-preview" id="creditsPreview">No image</div>
+          <div class="file-actions">
+            <button class="btn btn-primary" id="chooseCreditsImageBtn">Choose Image…</button>
+            <button class="btn btn-ghost" id="removeCreditsImageBtn">Remove Image</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="creditsTitle">Title</label>
+          <input type="text" class="text-input" id="creditsTitle" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="creditsText">Text</label>
+          <textarea class="text-input" id="creditsText" rows="5" spellcheck="false"></textarea>
+          <p class="hint">
+            Supports <code>(!line)</code> for a line break, <code>(!hr)</code> for a divider,
+            <code>(!bold/text)</code> and <code>(!italic/text)</code> for styling, and plain URLs
+            (auto-linked). HTML entities like <code>&amp;#128523;</code> work too.
+          </p>
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-primary" id="saveCreditsBtn">Save Credits</button>
+          <p class="status" id="creditsStatus"></p>
+        </div>
+      </div>
+    </section>
+
   </div>
   <script src="renderer.js"></script>
 </body>

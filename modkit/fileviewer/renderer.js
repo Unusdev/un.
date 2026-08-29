@@ -750,7 +750,7 @@ async function renderBonusSection(container, meta) {
 
   renderTextConfigField(
     container,
-    { key: 'nbloopbonus', label: 'Loops Before It Ends', hint: 'max 3', type: 'number', min: 1, max: 3 },
+    { key: 'nbloopbonus', label: 'Loops Before It Ends', hint: 'This calculates how long the bonus would be by using the runtime, for example if the looptime is 5 seconds and you set it to 3, it multiplies it and gives the bonus runtime to 15 seconds! ', type: 'number', min: 1, max: 3 },
     freshMeta.nbloopbonus
   );
 }

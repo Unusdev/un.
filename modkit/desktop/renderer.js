@@ -18,6 +18,8 @@ document.addEventListener('keydown', (e) => {
       aboutModal.classList.remove('open');
     } else if (appleDropdown.classList.contains('open')) {
       appleDropdown.classList.remove('open');
+    } else if (activeWindowId && openWindows[activeWindowId] && openWindows[activeWindowId].el.dataset.truefullscreen) {
+      toggleTrueFullscreen(activeWindowId);
     }
   }
 });
@@ -78,11 +80,24 @@ function renderDock() {
     el.dataset.id = tool.id;
     el.innerHTML = `
       <span class="tooltip">${tool.label}</span>
+      <span class="glass-shine"></span>
       <img class="glyph" src="${tool.icon}" alt="${tool.label}" draggable="false">
       <img class="reflection" src="${tool.icon}" alt="" draggable="false">
       <span class="running-dot"></span>
     `;
     el.addEventListener('click', () => launchTool(tool));
+    el.addEventListener('mouseenter', () => {
+      // Retrigger cleanly even if a previous sweep is still finishing —
+      // the dock's magnify effect resizes icons under the cursor, which
+      // makes :hover flicker, so we drive this off mouseenter instead
+      // and always let one full sweep play out.
+      el.classList.remove('shine-play');
+      void el.offsetWidth;
+      el.classList.add('shine-play');
+    });
+    el.addEventListener('animationend', (e) => {
+      if (e.animationName === 'shineSweep') el.classList.remove('shine-play');
+    });
     dockEl.appendChild(el);
     setTimeout(() => el.classList.add('appear'), 60 + i * 55);
     return el;
@@ -181,7 +196,7 @@ function launchTool(tool) {
   });
   win.querySelector('.fw-max').addEventListener('click', (e) => {
     e.stopPropagation();
-    toggleFullscreen(tool.id);
+    toggleTrueFullscreen(tool.id);
   });
 }
 
@@ -203,9 +218,21 @@ function focusWindow(id) {
   setActiveWindow(id);
 }
 
+// Makes sure the menubar/dock are never left hidden if a truefullscreen
+// window gets closed or minimized instead of being un-fullscreened first.
+function restoreChromeIfNeeded(win) {
+  if (win.dataset.truefullscreen) {
+    delete win.dataset.truefullscreen;
+    win.classList.remove('is-truefullscreen');
+    menubarEl.classList.remove('hidden-for-fullscreen');
+    dockWrapEl.classList.remove('hidden-for-fullscreen');
+  }
+}
+
 function closeWindow(id) {
   const w = openWindows[id];
   if (!w) return;
+  restoreChromeIfNeeded(w.el);
   w.el.remove();
   delete openWindows[id];
   if (activeWindowId === id) activeWindowId = null;
@@ -234,6 +261,8 @@ function minimizeWindow(id) {
   const w = openWindows[id];
   if (!w || w.minimized) return;
 
+  restoreChromeIfNeeded(w.el);
+
   const dockIcon = dockIconFor(id);
   if (dockIcon) {
     minimizeSuck(w.el, dockIcon);
@@ -261,10 +290,15 @@ function restoreWindow(id) {
   focusWindow(id);
 }
 
+// Maximize: fills the space between the menubar and the dock.
+// Triggered by double-clicking the titlebar, or dragging a window to
+// the top edge (see applySnap / edgeZoneFor below).
 function toggleFullscreen(id) {
   const w = openWindows[id];
   if (!w) return;
   const win = w.el;
+  if (win.dataset.truefullscreen) return; // true fullscreen owns the window right now
+
   win.classList.add('animating');
 
   if (!win.dataset.fullscreen) {
@@ -287,6 +321,58 @@ function toggleFullscreen(id) {
     win.style.height = win.dataset.prevHeight;
     win.classList.remove('is-fullscreen');
     delete win.dataset.fullscreen;
+  }
+
+  focusWindow(id);
+  setTimeout(() => win.classList.remove('animating'), 280);
+}
+
+// True fullscreen: covers the entire screen edge-to-edge, hiding the
+// menubar and dock. Triggered only by the green traffic light button
+// (or Escape to exit).
+function toggleTrueFullscreen(id) {
+  const w = openWindows[id];
+  if (!w) return;
+  const win = w.el;
+
+  win.classList.add('animating');
+
+  if (!win.dataset.truefullscreen) {
+    // Remember whatever geometry the window was in (normal or maximized)
+    // so we can restore it exactly on exit.
+    win.dataset.prevLeft = win.style.left;
+    win.dataset.prevTop = win.style.top;
+    win.dataset.prevWidth = win.style.width;
+    win.dataset.prevHeight = win.style.height;
+    win.dataset.prevWasMaximized = win.dataset.fullscreen ? 'true' : 'false';
+
+    win.classList.remove('is-fullscreen');
+    delete win.dataset.fullscreen;
+
+    win.style.left = '0px';
+    win.style.top = '0px';
+    win.style.width = '100vw';
+    win.style.height = '100vh';
+    win.classList.add('is-truefullscreen');
+    win.dataset.truefullscreen = 'true';
+
+    menubarEl.classList.add('hidden-for-fullscreen');
+    dockWrapEl.classList.add('hidden-for-fullscreen');
+  } else {
+    win.classList.remove('is-truefullscreen');
+    delete win.dataset.truefullscreen;
+
+    menubarEl.classList.remove('hidden-for-fullscreen');
+    dockWrapEl.classList.remove('hidden-for-fullscreen');
+
+    win.style.left = win.dataset.prevLeft;
+    win.style.top = win.dataset.prevTop;
+    win.style.width = win.dataset.prevWidth;
+    win.style.height = win.dataset.prevHeight;
+    if (win.dataset.prevWasMaximized === 'true') {
+      win.classList.add('is-fullscreen');
+      win.dataset.fullscreen = 'true';
+    }
   }
 
   focusWindow(id);
@@ -406,7 +492,7 @@ function setupDrag(win, handle, toolId) {
   handle.addEventListener('mousedown', (e) => {
     if (e.target.closest('.fw-traffic')) return;
     if (e.button !== 0) return;
-    if (win.dataset.fullscreen) return;
+    if (win.dataset.fullscreen || win.dataset.truefullscreen) return;
     dragging = true;
     pendingSnapZone = null;
     startX = e.clientX;
@@ -440,7 +526,7 @@ function setupResize(win, handle) {
 
   handle.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (win.dataset.fullscreen) return;
+    if (win.dataset.fullscreen || win.dataset.truefullscreen) return;
     resizing = true;
     startX = e.clientX;
     startY = e.clientY;
@@ -532,4 +618,4 @@ function tickClock() {
 setInterval(tickClock, 1000 * 15);
 tickClock();
 
-loadTools()
+loadTools();

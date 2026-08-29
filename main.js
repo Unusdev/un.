@@ -192,18 +192,22 @@ if (process.platform === "darwin") {
 }
 
 app.whenReady().then(() => {
+  const appRoot = path.join(__dirname, "app");
+
   registerFileViewer(ipcMain, {
     roots: {
-      app: path.join(__dirname, "app"),
-      assets: path.join(__dirname, "app", "asset-v2")
+      app: appRoot,
+      assets: path.join(appRoot, "asset-v2")
     }
   });
 
   registerAnimeEditor(ipcMain);
 
   registerUnconfig(ipcMain, {
-    sndDir: path.join(__dirname, "app", "snd"),
-    cssFile: path.join(__dirname, "app", "css", "style.min.css")
+    sndDir: path.join(appRoot, "snd"),
+    cssFile: path.join(appRoot, "css", "style.min.css"),
+    langFile: path.join(appRoot, "lang", "en-US.json"),
+    creditsFile: path.join(appRoot, "mod-credits", "credits.xml"),
   });
 
   registerDesktop(ipcMain, {

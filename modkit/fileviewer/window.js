@@ -4,6 +4,27 @@ const vm = require('vm');
 const { BrowserWindow, ipcMain: defaultIpcMain, dialog, nativeImage } = require('electron');
 
 let ROOTS = {};
+const TEMPLATE_DIR = path.join(__dirname, 'template');
+
+/**
+ * Creates targetPath ONLY if it doesn't already exist — never overwrites.
+ * If a template file is given and exists, its bytes are copied in (so
+ * new polos/bonuses have real, loadable content instead of a 0-byte
+ * file the game can't parse). Falls back to a blank file only if no
+ * template was given or the template itself is missing.
+ * Returns true if a file was actually created, false if left untouched.
+ */
+function ensureFromTemplateOrBlank(targetPath, templateFileName) {
+  if (fs.existsSync(targetPath)) return false;
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const templatePath = templateFileName ? path.join(TEMPLATE_DIR, templateFileName) : null;
+  if (templatePath && fs.existsSync(templatePath)) {
+    fs.copyFileSync(templatePath, targetPath);
+  } else {
+    fs.writeFileSync(targetPath, Buffer.alloc(0));
+  }
+  return true;
+}
 let viewerWindow = null;
 const undoStore = new Map();
 
@@ -199,6 +220,89 @@ function findArrayLiteralSpan(src, fieldName) {
   return null;
 }
 
+/**
+ * Finds the value span of a `this.<fieldName> = <value>` assignment,
+ * regardless of whether the source terminates statements with real
+ * semicolons or chains them with the comma operator — which is how
+ * Incredibox's app.js is actually written:
+ *
+ *   this.name="Gyora",
+ *   this.version="Maafo V1",
+ *   ...
+ *   this.animearray=[...],
+ *   this.bonusarray=[],
+ *   this.unlockerarray=[];
+ *
+ * That's ONE statement with a single trailing semicolon at the very
+ * end. The previous implementation matched `[^;]+` after the field
+ * name, which — since there's no semicolon until the very end of the
+ * whole chain — swallowed every field after the one being edited
+ * (including animearray/bonusarray) and deleted it on save. This scans
+ * bracket/string-aware and stops at the first top-level (depth 0)
+ * comma OR semicolon, whichever the source actually uses.
+ */
+function findAssignmentValueSpan(src, fieldName) {
+  const declRe = new RegExp(`this\\.${escapeRegex(fieldName)}\\s*=\\s*`);
+  const m = src.match(declRe);
+  if (!m) return null;
+  const valueStart = m.index + m[0].length;
+
+  let depth = 0;
+  let inStr = null;
+  for (let i = valueStart; i < src.length; i++) {
+    const ch = src[i];
+    if (inStr) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { inStr = ch; continue; }
+    if (ch === '[' || ch === '{' || ch === '(') { depth++; continue; }
+    if (ch === ']' || ch === '}' || ch === ')') { depth--; continue; }
+    if (depth === 0 && (ch === ',' || ch === ';')) {
+      return { valueStart, valueEnd: i, terminator: ch, declStart: m.index };
+    }
+  }
+  return null;
+}
+
+/**
+ * Splits the raw text inside an array literal's brackets into its
+ * top-level `{...}` object entries, bracket/string-aware, preserving
+ * each entry's original source text untouched. Used to add/remove
+ * individual animearray entries without reformatting the ones left
+ * behind.
+ */
+function splitArrayEntries(body) {
+  const entries = [];
+  let depth = 0;
+  let inStr = null;
+  let start = null;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (inStr) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { inStr = ch; continue; }
+    if (ch === '{') {
+      if (depth === 0) start = i;
+      depth++;
+      continue;
+    }
+    if (ch === '}') {
+      depth--;
+      if (depth === 0 && start !== null) {
+        entries.push(body.slice(start, i + 1));
+        start = null;
+      }
+      continue;
+    }
+  }
+  return entries;
+}
+
 function formatBonusArrayLiteral(entries) {
   if (!entries.length) return 'this.bonusarray = [];';
   const items = entries.map((e) => {
@@ -240,6 +344,95 @@ function bonusFilePaths(versionRoot, entry) {
   };
 }
 
+/**
+ * The animation JSON filename for a polo. Incredibox's generator sets
+ * `entry.animeData` at runtime (`this.animearray[n].animeData=a+".json"`),
+ * so once app.js has been evaluated this is always populated — but we
+ * still fall back to `<name>.json` for safety (e.g. hand-edited entries
+ * that haven't been through the generator loop).
+ */
+function poloJsonFileName(entry) {
+  return entry.animeData || `${entry.name}.json`;
+}
+
+function poloSpriteFileName(entry) {
+  return entry.anime || `${entry.name}-sprite.png`;
+}
+
+function poloHdSpriteFileName(entry) {
+  return `${entry.name}-sprite-hd.png`;
+}
+
+function poloSoundAFileName(entry) {
+  return entry.soundA ? `${entry.soundA}.ogg` : `${entry.name}_a.ogg`;
+}
+
+function poloSoundBFileName(entry) {
+  return entry.soundB ? `${entry.soundB}.ogg` : `${entry.name}_b.ogg`;
+}
+
+/** True if ANY file backing this polo actually exists on disk. */
+function poloHasAnyFile(versionRoot, entry) {
+  const animeDir = path.join(versionRoot, 'anime');
+  const soundDir = path.join(versionRoot, 'sound', 'ogg');
+  return (
+    fs.existsSync(path.join(animeDir, poloJsonFileName(entry))) ||
+    fs.existsSync(path.join(animeDir, poloSpriteFileName(entry))) ||
+    fs.existsSync(path.join(animeDir, poloHdSpriteFileName(entry))) ||
+    fs.existsSync(path.join(soundDir, poloSoundAFileName(entry))) ||
+    fs.existsSync(path.join(soundDir, poloSoundBFileName(entry)))
+  );
+}
+
+/**
+ * Reconciles `this.animearray` in app.js against what's actually on
+ * disk. If an entry has no backing files at all (e.g. left behind by
+ * an earlier bug, or manually deleted from the filesystem), it's
+ * dropped from the array so the roster in app.js matches reality.
+ * Entries with at least one real file are always kept untouched.
+ * Returns { changed, removed } — removed is a list of dropped names.
+ */
+function syncAnimearrayWithDisk(versionId) {
+  const app = loadAppJsObject(versionId);
+  const arr = Array.isArray(app.animearray) ? app.animearray : [];
+  if (!arr.length) return { changed: false, removed: [] };
+
+  const versionRoot = resolveVersionPath(versionId);
+  const keepFlags = arr.map((entry) => poloHasAnyFile(versionRoot, entry));
+  if (keepFlags.every(Boolean)) return { changed: false, removed: [] };
+
+  const appJsPath = resolveVersionPath(versionId, 'app.js');
+  const src = fs.readFileSync(appJsPath, 'utf8');
+  const span = findArrayLiteralSpan(src, 'animearray');
+  if (!span) return { changed: false, removed: [] };
+
+  const body = src.slice(span.arrayStart + 1, span.arrayEnd);
+  const entryTexts = splitArrayEntries(body);
+
+  // entryTexts and arr should line up 1:1 (same source order the vm
+  // evaluated). If they don't match in length, bail out rather than
+  // risk misaligning removals against the wrong entries.
+  if (entryTexts.length !== arr.length) return { changed: false, removed: [] };
+
+  const removed = [];
+  const kept = [];
+  entryTexts.forEach((text, i) => {
+    if (keepFlags[i]) {
+      kept.push(text);
+    } else {
+      removed.push(arr[i].name);
+    }
+  });
+
+  if (!removed.length) return { changed: false, removed: [] };
+
+  const newBody = kept.length ? `\n        ${kept.join(',\n        ')}\n    ` : '';
+  const patchedSrc = src.slice(0, span.arrayStart + 1) + newBody + src.slice(span.arrayEnd);
+  fs.writeFileSync(appJsPath, patchedSrc, 'utf8');
+
+  return { changed: true, removed };
+}
+
 function scanPoloFileNames(versionRoot) {
   const animeDir = path.join(versionRoot, 'anime');
   const soundDir = path.join(versionRoot, 'sound', 'ogg');
@@ -264,13 +457,11 @@ function ensureBonusFiles(versionRoot, bonusarray) {
   const created = [];
   for (const entry of bonusarray) {
     const paths = bonusFilePaths(versionRoot, entry);
-    for (const kind of ['video', 'sound']) {
-      const p = paths[kind];
-      if (p && !fs.existsSync(p)) {
-        fs.mkdirSync(path.dirname(p), { recursive: true });
-        fs.writeFileSync(p, Buffer.alloc(0));
-        created.push(path.relative(versionRoot, p));
-      }
+    if (paths.video && ensureFromTemplateOrBlank(paths.video, null)) {
+      created.push(path.relative(versionRoot, paths.video));
+    }
+    if (paths.sound && ensureFromTemplateOrBlank(paths.sound, 'bonus-blank.ogg')) {
+      created.push(path.relative(versionRoot, paths.sound));
     }
   }
   return created;
@@ -283,7 +474,10 @@ const CONFIG_FIELD_SPECS = {
   looptime: { type: 'number', min: 1 },
   totalframe: { type: 'number', min: 1 },
   nbpolo: { type: 'number', min: 1 },
-  nbloopbonus: { type: 'number', min: 1, max: 3 },
+  // No upper bound: this is a runtime loop count, not a fixed engine
+  // limit — the old max: 3 was copy-pasted from the bonus-count cap
+  // (which IS a real limit, since there are only 3 bonus slots).
+  nbloopbonus: { type: 'number', min: 1 },
   colBck: { type: 'hexcolor' },
   col0: { type: 'hexcolor' },
   col1: { type: 'hexcolor' },
@@ -299,6 +493,16 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
 
   ipcMain.handle('versionmaker:get-version-detail', (event, { versionId }) => {
     try {
+      // Reconcile the roster against disk first (drops any animearray
+      // entries with zero backing files), then load fresh so the rest
+      // of this handler always reflects what's really there.
+      let syncResult = { changed: false, removed: [] };
+      try {
+        syncResult = syncAnimearrayWithDisk(versionId);
+      } catch (syncErr) {
+        console.error('[versionmaker] animearray/disk sync failed:', syncErr);
+      }
+
       const app = loadAppJsObject(versionId);
       const versionRoot = resolveVersionPath(versionId);
       const animeDir = path.join(versionRoot, 'anime');
@@ -311,11 +515,11 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
         color: stripHashHex(entry.color),
         uniqsnd: Boolean(entry.uniqsnd),
         files: {
-          hasSpriteHd: fs.existsSync(path.join(animeDir, `${entry.name}-sprite-hd.png`)),
-          hasSprite: fs.existsSync(path.join(animeDir, `${entry.name}-sprite.png`)),
-          hasJson: fs.existsSync(path.join(animeDir, `${entry.name}.json`)),
-          hasSoundA: fs.existsSync(path.join(soundDir, `${entry.name}_a.ogg`)),
-          hasSoundB: fs.existsSync(path.join(soundDir, `${entry.name}_b.ogg`)),
+          hasSpriteHd: fs.existsSync(path.join(animeDir, poloHdSpriteFileName(entry))),
+          hasSprite: fs.existsSync(path.join(animeDir, poloSpriteFileName(entry))),
+          hasJson: fs.existsSync(path.join(animeDir, poloJsonFileName(entry))),
+          hasSoundA: fs.existsSync(path.join(soundDir, poloSoundAFileName(entry))),
+          hasSoundB: fs.existsSync(path.join(soundDir, poloSoundBFileName(entry))),
         },
       }));
 
@@ -354,6 +558,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
         },
         polos,
         bonuses,
+        sync: syncResult,
       };
     } catch (err) {
       console.error('[versionmaker] get-version-detail failed:', err);
@@ -387,17 +592,32 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const animeDir = path.join(versionRoot, 'anime');
       const soundDir = path.join(versionRoot, 'sound', 'ogg');
 
+      // The generated filenames (anime/animeData/soundA/soundB) are
+      // normally name-derived, but respect whatever app.js actually
+      // points to right now rather than assuming the convention.
+      const oldJsonFile = poloJsonFileName(entry);
+      const oldSpriteFile = poloSpriteFileName(entry);
+      const oldHdSpriteFile = poloHdSpriteFileName(entry);
+      const oldSoundAFile = poloSoundAFileName(entry);
+      const oldSoundBFile = poloSoundBFileName(entry);
+
+      const newJsonFile = oldJsonFile === `${oldName}.json` ? `${newName}.json` : oldJsonFile;
+      const newSpriteFile = oldSpriteFile === `${oldName}-sprite.png` ? `${newName}-sprite.png` : oldSpriteFile;
+      const newHdSpriteFile = `${newName}-sprite-hd.png`;
+      const newSoundAFile = oldSoundAFile === `${oldName}_a.ogg` ? `${newName}_a.ogg` : oldSoundAFile;
+      const newSoundBFile = oldSoundBFile === `${oldName}_b.ogg` ? `${newName}_b.ogg` : oldSoundBFile;
+
       const renames = [];
       const queueIfExists = (fromFile, toFile) => {
         if (fs.existsSync(fromFile)) renames.push([fromFile, toFile]);
       };
-      queueIfExists(path.join(animeDir, `${oldName}-sprite-hd.png`), path.join(animeDir, `${newName}-sprite-hd.png`));
-      queueIfExists(path.join(animeDir, `${oldName}-sprite.png`), path.join(animeDir, `${newName}-sprite.png`));
-      queueIfExists(path.join(animeDir, `${oldName}.json`), path.join(animeDir, `${newName}.json`));
-      queueIfExists(path.join(soundDir, `${oldName}_a.ogg`), path.join(soundDir, `${newName}_a.ogg`));
-      queueIfExists(path.join(soundDir, `${oldName}_b.ogg`), path.join(soundDir, `${newName}_b.ogg`));
+      queueIfExists(path.join(animeDir, oldHdSpriteFile), path.join(animeDir, newHdSpriteFile));
+      queueIfExists(path.join(animeDir, oldSpriteFile), path.join(animeDir, newSpriteFile));
+      queueIfExists(path.join(animeDir, oldJsonFile), path.join(animeDir, newJsonFile));
+      queueIfExists(path.join(soundDir, oldSoundAFile), path.join(soundDir, newSoundAFile));
+      queueIfExists(path.join(soundDir, oldSoundBFile), path.join(soundDir, newSoundBFile));
 
-      const blocked = renames.find(([, to]) => fs.existsSync(to));
+      const blocked = renames.find(([from, to]) => from !== to && fs.existsSync(to));
       if (blocked) {
         return {
           ok: false,
@@ -408,6 +628,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const done = [];
       try {
         for (const [from, to] of renames) {
+          if (from === to) continue;
           fs.renameSync(from, to);
           done.push([from, to]);
         }
@@ -507,10 +728,17 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
 
       const appJsPath = resolveVersionPath(versionId, 'app.js');
       const src = fs.readFileSync(appJsPath, 'utf8');
-      const pattern = new RegExp(`(this\\.${field}\\s*=\\s*)([^;]+)(;)`);
-      if (!pattern.test(src)) return { ok: false, error: `Couldn't find "this.${field}" in app.js.` };
 
-      const patched = src.replace(pattern, (full, pre, oldVal, semi) => `${pre}${literal}${semi}`);
+      // Bracket/string-aware: stops at the real end of this field's
+      // value (top-level comma or semicolon) instead of running past
+      // every other comma-chained field down to app.js's single
+      // trailing semicolon. See findAssignmentValueSpan for why this
+      // matters — the old `[^;]+` regex used to nuke animearray and
+      // bonusarray whenever any earlier field got edited.
+      const span = findAssignmentValueSpan(src, field);
+      if (!span) return { ok: false, error: `Couldn't find "this.${field}" in app.js.` };
+
+      const patched = src.slice(0, span.valueStart) + literal + src.slice(span.valueEnd);
       fs.writeFileSync(appJsPath, patched, 'utf8');
 
       return { ok: true, value: normalized };
@@ -674,7 +902,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
           const m = String(n).match(/^(\d+)_/);
           if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
         }
-        targetName = `${maxNum + 1}_polo`;
+        targetName = `${maxNum + 1}_polo_temp`;
       }
 
       if (acknowledged.has(targetName)) {
@@ -695,17 +923,23 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       fs.writeFileSync(appJsPath, patchedSrc, 'utf8');
 
       const createdFiles = [];
-      const touch = (p) => {
-        if (!fs.existsSync(p)) {
-          fs.mkdirSync(path.dirname(p), { recursive: true });
-          fs.writeFileSync(p, Buffer.alloc(0));
-          createdFiles.push(path.relative(versionRoot, p));
-        }
-      };
-      touch(path.join(animeDir, `${targetName}-sprite-hd.png`));
-      touch(path.join(animeDir, `${targetName}-sprite.png`));
-      touch(path.join(animeDir, `${targetName}.json`));
-      touch(path.join(soundDir, `${targetName}_a.ogg`));
+      const record = (p, created) => { if (created) createdFiles.push(path.relative(versionRoot, p)); };
+
+      const hdPath = path.join(animeDir, `${targetName}-sprite-hd.png`);
+      const sdPath = path.join(animeDir, `${targetName}-sprite.png`);
+      const jsonPath = path.join(animeDir, `${targetName}.json`);
+      const soundPath = path.join(soundDir, `${targetName}_a.ogg`);
+
+      record(hdPath, ensureFromTemplateOrBlank(hdPath, 'polo_temp-sprite-hd.png'));
+      record(sdPath, ensureFromTemplateOrBlank(sdPath, 'polo_temp-sprite.png'));
+      // NOTE: the template file on disk is named "polo_temp.json" (matching
+      // the "polo_temp-sprite(-hd).png" naming convention). It was
+      // previously requested as "temp_polo.json" — a transposed typo that
+      // never matched any real file, so ensureFromTemplateOrBlank always
+      // fell through to writing an empty 0-byte file, silently discarding
+      // the template's contents.
+      record(jsonPath, ensureFromTemplateOrBlank(jsonPath, 'polo_temp.json'));
+      record(soundPath, ensureFromTemplateOrBlank(soundPath, 'polo_temp_a.ogg'));
 
       return { ok: true, name: targetName, displayName: humanizeSlug(targetName), restored, createdFiles };
     } catch (err) {
@@ -753,7 +987,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const entry = app.animearray && app.animearray[index];
       if (!entry) return { ok: false, error: 'Polo not found.' };
 
-      const filePath = path.join(resolveVersionPath(versionId), 'anime', `${entry.name}-sprite-hd.png`);
+      const filePath = path.join(resolveVersionPath(versionId), 'anime', poloHdSpriteFileName(entry));
       if (!fs.existsSync(filePath)) return { ok: false, error: 'No HD sprite sheet found for this polo.' };
 
       const buf = fs.readFileSync(filePath);
@@ -780,8 +1014,8 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
 
       const animeDir = path.join(resolveVersionPath(versionId), 'anime');
-      const hdTarget = path.join(animeDir, `${entry.name}-sprite-hd.png`);
-      const sdTarget = path.join(animeDir, `${entry.name}-sprite.png`);
+      const hdTarget = path.join(animeDir, poloHdSpriteFileName(entry));
+      const sdTarget = path.join(animeDir, poloSpriteFileName(entry));
 
       const key = `polo:${versionId}:${index}`;
       const snapshot = snapshotFiles([hdTarget, sdTarget]);
@@ -829,7 +1063,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       if (!entry) return { ok: false, error: 'Polo not found.' };
 
       const soundDir = path.join(resolveVersionPath(versionId), 'sound', 'ogg');
-      const fileName = `${entry.name}_${slot === 'b' ? 'b' : 'a'}.ogg`;
+      const fileName = slot === 'b' ? poloSoundBFileName(entry) : poloSoundAFileName(entry);
       const filePath = path.join(soundDir, fileName);
       if (!fs.existsSync(filePath)) return { ok: false, error: `${fileName} not found.` };
 
@@ -855,7 +1089,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
 
       const soundDir = path.join(resolveVersionPath(versionId), 'sound', 'ogg');
-      const fileName = `${entry.name}_${slot === 'b' ? 'b' : 'a'}.ogg`;
+      const fileName = slot === 'b' ? poloSoundBFileName(entry) : poloSoundAFileName(entry);
       fs.copyFileSync(result.filePaths[0], path.join(soundDir, fileName));
 
       return { ok: true, fileName };
@@ -870,8 +1104,12 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const entry = app.animearray && app.animearray[index];
       if (!entry) return { ok: false, error: 'Polo not found.' };
 
-      const filePath = path.join(resolveVersionPath(versionId), 'anime', `${entry.name}.json`);
-      if (!fs.existsSync(filePath)) return { ok: false, error: 'JSON file not found.' };
+      // Resolve via entry.animeData (as set by app.js's own generator
+      // loop) instead of assuming `${entry.name}.json` — a custom mod
+      // can point animeData at any filename.
+      const fileName = poloJsonFileName(entry);
+      const filePath = path.join(resolveVersionPath(versionId), 'anime', fileName);
+      if (!fs.existsSync(filePath)) return { ok: false, error: `${fileName} not found.` };
       return { ok: true, content: fs.readFileSync(filePath, 'utf8') };
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
@@ -885,7 +1123,8 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
       const entry = app.animearray && app.animearray[index];
       if (!entry) return { ok: false, error: 'Polo not found.' };
 
-      const filePath = path.join(resolveVersionPath(versionId), 'anime', `${entry.name}.json`);
+      const fileName = poloJsonFileName(entry);
+      const filePath = path.join(resolveVersionPath(versionId), 'anime', fileName);
       fs.writeFileSync(filePath, content, 'utf8');
       return { ok: true };
     } catch (err) {
@@ -914,7 +1153,8 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
         return { ok: false, error: `Selected file isn't valid JSON: ${e.message}` };
       }
 
-      const target = path.join(resolveVersionPath(versionId), 'anime', `${entry.name}.json`);
+      const fileName = poloJsonFileName(entry);
+      const target = path.join(resolveVersionPath(versionId), 'anime', fileName);
       fs.copyFileSync(result.filePaths[0], target);
       return { ok: true, content: chosenContent };
     } catch (err) {
