@@ -32,12 +32,8 @@ var app=new function(){
             name: "2_polo_temp",
             color: "FFFFFF",
             uniqsnd: !0
-        },
-        {
-            name: "3_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
         }
+        
     ],
     this.bonusarray=[],
     this.unlockerarray=[];
