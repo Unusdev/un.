@@ -12,8 +12,6 @@ function formatBytes(bytes) {
   return `${(bytes / 1024).toFixed(0)} KB`;
 }
 
-// Normalize #abc -> #aabbcc so the native <input type="color"> (which
-// only understands 6-digit hex) always gets a value it can display.
 function to6Digit(hex) {
   const h = hex.replace('#', '');
   if (h.length === 3) {
@@ -22,7 +20,6 @@ function to6Digit(hex) {
   return '#' + h;
 }
 
-// ---------- Menu music ----------
 const musicFileName = document.getElementById('musicFileName');
 const musicStatus = document.getElementById('musicStatus');
 const chooseMusicBtn = document.getElementById('chooseMusicBtn');
@@ -43,7 +40,6 @@ chooseMusicBtn.addEventListener('click', async () => {
   try {
     const res = await window.unconfig.pickMenuMusic();
     if (res.canceled) {
-      // user backed out of the file picker — nothing to report
     } else if (res.ok) {
       setStatus(musicStatus, `Menu music updated from "${res.sourceName}".`, 'ok');
       await refreshMusicInfo();
@@ -70,8 +66,6 @@ restoreMusicBtn.addEventListener('click', async () => {
     restoreMusicBtn.disabled = false;
   }
 });
-
-// ---------- Background color (dark & light) ----------
 
 function wireColorRow({ picker, hexInput, swatch, applyBtn, status, getFn, setFn, label }) {
   function applyHexToUI(hex) {
@@ -158,7 +152,80 @@ function loadColors() {
   lightColorRow.load();
 }
 
-// ---------- Text & labels ----------
+const fontSelect = document.getElementById('fontSelect');
+const applyFontBtn = document.getElementById('applyFontBtn');
+const removeFontBtn = document.getElementById('removeFontBtn');
+const fontStatus = document.getElementById('fontStatus');
+const fontNameInput = document.getElementById('fontNameInput');
+const addFontBtn = document.getElementById('addFontBtn');
+const addFontStatus = document.getElementById('addFontStatus');
+
+async function loadFontInfo() {
+  const res = await window.unconfig.getFontInfo();
+  if (!res.ok) {
+    setStatus(fontStatus, res.error || 'Could not load fonts.', 'err');
+    return;
+  }
+  fontSelect.innerHTML = '';
+  for (const opt of res.options) {
+    const el = document.createElement('option');
+    el.value = opt.family;
+    el.textContent = opt.custom ? `${opt.family} (custom)` : opt.family;
+    fontSelect.appendChild(el);
+  }
+  fontSelect.value = res.active;
+}
+
+applyFontBtn.addEventListener('click', async () => {
+  setStatus(fontStatus, '');
+  applyFontBtn.disabled = true;
+  try {
+    const res = await window.unconfig.setFontFamily(fontSelect.value);
+    if (res.ok) {
+      setStatus(fontStatus, `Font set to ${res.family}. Restart Incredibox to see it.`, 'ok');
+    } else {
+      setStatus(fontStatus, res.error || 'Failed to set font.', 'err');
+    }
+  } finally {
+    applyFontBtn.disabled = false;
+  }
+});
+
+removeFontBtn.addEventListener('click', async () => {
+  setStatus(fontStatus, '');
+  removeFontBtn.disabled = true;
+  try {
+    const res = await window.unconfig.removeFont(fontSelect.value);
+    if (res.ok) {
+      setStatus(fontStatus, 'Font removed.', 'ok');
+      await loadFontInfo();
+    } else {
+      setStatus(fontStatus, res.error || 'Failed to remove font.', 'err');
+    }
+  } finally {
+    removeFontBtn.disabled = false;
+  }
+});
+
+addFontBtn.addEventListener('click', async () => {
+  setStatus(addFontStatus, '');
+  addFontBtn.disabled = true;
+  try {
+    const res = await window.unconfig.addFontFile(fontNameInput.value);
+    if (res.canceled) {
+    } else if (res.ok) {
+      setStatus(addFontStatus, `Added "${res.family}". Select it above and hit Apply.`, 'ok');
+      fontNameInput.value = '';
+      await loadFontInfo();
+      fontSelect.value = res.family;
+    } else {
+      setStatus(addFontStatus, res.error || 'Failed to add font.', 'err');
+    }
+  } finally {
+    addFontBtn.disabled = false;
+  }
+});
+
 const LANG_FIELDS = {
   baseline: document.getElementById('fieldBaseline'),
   useHeadphones: document.getElementById('fieldTagline'),
@@ -166,8 +233,32 @@ const LANG_FIELDS = {
   enjoyVersion: document.getElementById('fieldVersionJoy'),
   modeDark: document.getElementById('fieldDarkModeLabel'),
 };
-const saveTextBtn = document.getElementById('saveTextBtn');
 const textStatus = document.getElementById('textStatus');
+
+let textSaveTimer = null;
+
+function scheduleTextSave() {
+  setStatus(textStatus, 'Saving…');
+  clearTimeout(textSaveTimer);
+  textSaveTimer = setTimeout(async () => {
+    const values = {};
+    for (const key of Object.keys(LANG_FIELDS)) values[key] = LANG_FIELDS[key].value;
+    try {
+      const res = await window.unconfig.setLangText(values);
+      if (res.ok) {
+        setStatus(textStatus, 'Saved · restart Incredibox to see it.', 'ok');
+      } else {
+        setStatus(textStatus, res.error || 'Failed to save text.', 'err');
+      }
+    } catch (err) {
+      setStatus(textStatus, String(err), 'err');
+    }
+  }, 700);
+}
+
+for (const key of Object.keys(LANG_FIELDS)) {
+  LANG_FIELDS[key].addEventListener('input', scheduleTextSave);
+}
 
 async function loadLangText() {
   const res = await window.unconfig.getLangText();
@@ -180,24 +271,6 @@ async function loadLangText() {
   }
 }
 
-saveTextBtn.addEventListener('click', async () => {
-  const values = {};
-  for (const key of Object.keys(LANG_FIELDS)) values[key] = LANG_FIELDS[key].value;
-  setStatus(textStatus, '');
-  saveTextBtn.disabled = true;
-  try {
-    const res = await window.unconfig.setLangText(values);
-    if (res.ok) {
-      setStatus(textStatus, 'Text updated. Restart Incredibox to see it.', 'ok');
-    } else {
-      setStatus(textStatus, res.error || 'Failed to save text.', 'err');
-    }
-  } finally {
-    saveTextBtn.disabled = false;
-  }
-});
-
-// ---------- Credits (page 1) ----------
 const creditsTitle = document.getElementById('creditsTitle');
 const creditsText = document.getElementById('creditsText');
 const creditsPreview = document.getElementById('creditsPreview');
@@ -249,7 +322,6 @@ chooseCreditsImageBtn.addEventListener('click', async () => {
   try {
     const res = await window.unconfig.pickCreditsImage();
     if (res.canceled) {
-      // nothing to do
     } else if (res.ok) {
       renderCreditsPreview(res.previewSrc);
       setStatus(creditsStatus, 'Image updated and copied into mod-credits/.', 'ok');
@@ -277,8 +349,8 @@ removeCreditsImageBtn.addEventListener('click', async () => {
   }
 });
 
-// ---------- Init ----------
 refreshMusicInfo();
 loadColors();
+loadFontInfo();
 loadLangText();
 loadCredits();

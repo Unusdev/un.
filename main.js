@@ -208,6 +208,7 @@ app.whenReady().then(() => {
     cssFile: path.join(appRoot, "css", "style.min.css"),
     langFile: path.join(appRoot, "lang", "en-US.json"),
     creditsFile: path.join(appRoot, "mod-credits", "credits.xml"),
+    fontDir: path.join(appRoot, "font"),
   });
 
   registerDesktop(ipcMain, {

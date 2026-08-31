@@ -9,6 +9,12 @@ const HEX_RE = /^#[0-9A-Fa-f]{3}$|^#[0-9A-Fa-f]{6}$/;
 // live under trad.txt in the language JSON.
 const LANG_KEYS = ['baseline', 'useHeadphones', 'selectVersion', 'enjoyVersion', 'modeDark'];
 
+const FONT_FILE_RE = /\.(woff2?|ttf|otf)$/i;
+const FONT_OVERRIDE_RE = /(font-family\s*:\s*)([^;]+?)(\s*!important\s*;)/;
+const FALLBACK_STACK = '-apple-system, BlinkMacSystemFont, sans-serif';
+const CUSTOM_FONT_MARKER = '/* unconfig:custom-font */';
+const AUTO_FONT_MARKER = '/* unconfig:auto-font */';
+
 // --- tiny helpers -----------------------------------------------------
 
 // Escape a string so it's safe to drop into an XML attribute value.
@@ -115,14 +121,60 @@ function clearCustomCreditsImages(creditsDir) {
   }
 }
 
+// --- font helpers (pure, no ipcMain/cssFile/fontDir closure needed) ---
+
+function getActiveFontFamily(css) {
+  const m = css.match(FONT_OVERRIDE_RE);
+  if (!m) return null;
+  return m[2].split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+}
+
+function setActiveFontFamilyInCss(css, familyName) {
+  if (!FONT_OVERRIDE_RE.test(css)) return null;
+  const value = familyName === 'System Default' ? FALLBACK_STACK : `${familyName}, ${FALLBACK_STACK}`;
+  return css.replace(FONT_OVERRIDE_RE, `$1${value}$3`);
+}
+
+// Reads every @font-face block and tags which ones unconfig itself
+// registered (custom uploads vs. auto-discovered vs. shipped defaults)
+// so "remove" only ever touches fonts added through this tool.
+function parseFontFaces(css) {
+  const re = /(\/\* unconfig:(custom|auto)-font \*\/\s*)?@font-face\s*\{([^}]*)\}/g;
+  const blocks = [];
+  let m;
+  while ((m = re.exec(css))) {
+    const body = m[3];
+    const familyMatch = body.match(/font-family\s*:\s*([^;]+);/);
+    if (!familyMatch) continue;
+    blocks.push({
+      family: familyMatch[1].trim().replace(/^['"]|['"]$/g, ''),
+      custom: m[2] === 'custom'
+    });
+  }
+  return blocks;
+}
+
+function slugifyFamilyName(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'customfont';
+}
+
+function titleCaseFromSlug(base) {
+  return base
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+    .join(' ');
+}
+
 function registerUnconfig(ipcMain, options = {}) {
   const sndDir = options.sndDir;
   const cssFile = options.cssFile;
   const langFile = options.langFile;
   const creditsFile = options.creditsFile;
+  const fontDir = options.fontDir;
 
-  if (!sndDir || !cssFile || !langFile || !creditsFile) {
-    throw new Error('registerUnconfig requires { sndDir, cssFile, langFile, creditsFile } in options');
+  if (!sndDir || !cssFile || !langFile || !creditsFile || !fontDir) {
+    throw new Error('registerUnconfig requires { sndDir, cssFile, langFile, creditsFile, fontDir } in options');
   }
 
   const musicFile = path.join(sndDir, 'menumusic.mp3');
@@ -358,7 +410,7 @@ function registerUnconfig(ipcMain, options = {}) {
       const destPath = path.join(creditsDir, destName);
       fs.copyFileSync(result.filePaths[0], destPath);
 
-      // Store the path the same way the shipped pages do
+      // Store the path the same way the shipped pages do it
       // ("mod-credits/xxx.png") so it's a real, shippable asset and
       // not a local-only path other players can't see.
       const relImage = `${path.basename(creditsDir)}/${destName}`;
@@ -381,6 +433,180 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: true, ...page, previewSrc: null };
     } catch (err) {
       console.error('[unconfig] failed to remove credits image:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  // ---------------------------------------------------------------
+  // Fonts
+  // ---------------------------------------------------------------
+
+  // Scans the font/ folder for files that aren't wired into the CSS yet
+  // (e.g. sf-mono, or anything dropped in manually) and registers them
+  // with a synthetic @font-face so they become selectable. Different
+  // weight files that share a base name (raleway-bold, raleway-regular...)
+  // collapse into separate families, same as the shipped raleway ones do.
+  function discoverAndRegisterFonts() {
+    let css = fs.readFileSync(cssFile, 'utf8');
+    let entries = [];
+    try {
+      entries = fs.readdirSync(fontDir);
+    } catch (_) {
+      return css;
+    }
+
+    const registeredFiles = new Set(
+      [...css.matchAll(/url\(\.\.\/font\/([^)]+)\)/g)].map((m) => m[1])
+    );
+    const unregistered = entries.filter((f) => FONT_FILE_RE.test(f) && !registeredFiles.has(f));
+    if (!unregistered.length) return css;
+
+    const groups = new Map();
+    for (const file of unregistered) {
+      const ext = path.extname(file);
+      const base = path.basename(file, ext)
+        .replace(/-webfont$/i, '')
+        .replace(/-(black|bold|medium|regular|thin|italic|light)$/i, '');
+      if (!groups.has(base)) groups.set(base, []);
+      groups.get(base).push({ file, ext: ext.toLowerCase() });
+    }
+
+    let additions = '';
+    for (const [base, files] of groups) {
+      const pick =
+        files.find((f) => f.ext === '.woff2') ||
+        files.find((f) => f.ext === '.woff') ||
+        files[0];
+      const familyName = titleCaseFromSlug(base);
+      const formatName = { '.woff2': 'woff2', '.woff': 'woff', '.ttf': 'truetype', '.otf': 'opentype' }[pick.ext];
+      additions +=
+        `${AUTO_FONT_MARKER}\n` +
+        `@font-face {\n` +
+        `    font-family: ${familyName};\n` +
+        `    src: url(../font/${pick.file}) format("${formatName}");\n` +
+        `    font-weight: 400;\n` +
+        `    font-style: normal\n` +
+        `}\n\n`;
+    }
+
+    if (additions) {
+      css += additions;
+      fs.writeFileSync(cssFile, css, 'utf8');
+    }
+    return css;
+  }
+
+  ipcMain.handle('unconfig:get-font-info', () => {
+    try {
+      const css = discoverAndRegisterFonts();
+      const active = getActiveFontFamily(css);
+      const faces = parseFontFaces(css);
+      const seen = new Set();
+      const options = [{ family: 'System Default', custom: false }];
+      for (const f of faces) {
+        if (seen.has(f.family)) continue;
+        seen.add(f.family);
+        options.push(f);
+      }
+      return { ok: true, active: active || 'System Default', options };
+    } catch (err) {
+      console.error('[unconfig] failed to read font info:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-font-family', (event, { family } = {}) => {
+    if (typeof family !== 'string' || !family.trim()) {
+      return { ok: false, error: 'No font selected.' };
+    }
+    try {
+      const css = fs.readFileSync(cssFile, 'utf8');
+      const updated = setActiveFontFamilyInCss(css, family.trim());
+      if (!updated) {
+        return { ok: false, error: 'Could not find the font-family override rule in the stylesheet.' };
+      }
+      fs.writeFileSync(cssFile, updated, 'utf8');
+      return { ok: true, family: family.trim() };
+    } catch (err) {
+      console.error('[unconfig] failed to set font family:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:add-font-file', async (event, { familyName } = {}) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Choose Font File',
+      properties: ['openFile'],
+      filters: [{ name: 'Fonts', extensions: ['woff2', 'woff', 'ttf', 'otf'] }]
+    });
+    if (result.canceled || !result.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    try {
+      const srcPath = result.filePaths[0];
+      const ext = path.extname(srcPath).toLowerCase();
+      if (!FONT_FILE_RE.test(srcPath)) {
+        return { ok: false, error: 'Choose a .woff2, .woff, .ttf, or .otf file.' };
+      }
+      const baseName = familyName && familyName.trim() ? familyName.trim() : path.basename(srcPath, ext);
+      const slug = slugifyFamilyName(baseName);
+      const destName = `custom-${slug}${ext}`;
+      const destPath = path.join(fontDir, destName);
+      fs.copyFileSync(srcPath, destPath);
+
+      const formatName = { '.woff2': 'woff2', '.woff': 'woff', '.ttf': 'truetype', '.otf': 'opentype' }[ext];
+      const block =
+        `${CUSTOM_FONT_MARKER}\n` +
+        `@font-face {\n` +
+        `    font-family: ${baseName};\n` +
+        `    src: url(../font/${destName}) format("${formatName}");\n` +
+        `    font-weight: 400;\n` +
+        `    font-style: normal\n` +
+        `}\n\n`;
+
+      const css = fs.readFileSync(cssFile, 'utf8');
+      fs.writeFileSync(cssFile, css + block, 'utf8');
+
+      return { ok: true, family: baseName };
+    } catch (err) {
+      console.error('[unconfig] failed to add font file:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:remove-font', (event, { family } = {}) => {
+    if (typeof family !== 'string' || !family.trim()) {
+      return { ok: false, error: 'No font specified.' };
+    }
+    try {
+      let css = fs.readFileSync(cssFile, 'utf8');
+      const re = /\/\* unconfig:custom-font \*\/\s*@font-face\s*\{[^}]*\}\s*/g;
+      let removedFile = null;
+      css = css.replace(re, (block) => {
+        const familyMatch = block.match(/font-family\s*:\s*([^;]+);/);
+        const srcMatch = block.match(/url\(\.\.\/font\/([^)]+)\)/);
+        if (familyMatch && familyMatch[1].trim() === family.trim()) {
+          if (srcMatch) removedFile = srcMatch[1];
+          return '';
+        }
+        return block;
+      });
+
+      if (!removedFile) {
+        return { ok: false, error: "That font wasn't uploaded through unconfig, so it can't be removed here." };
+      }
+
+      if (getActiveFontFamily(css) === family.trim()) {
+        css = setActiveFontFamilyInCss(css, 'System Default') || css;
+      }
+
+      fs.writeFileSync(cssFile, css, 'utf8');
+      try { fs.unlinkSync(path.join(fontDir, removedFile)); } catch (_) { /* already gone */ }
+
+      return { ok: true };
+    } catch (err) {
+      console.error('[unconfig] failed to remove font:', err);
       return { ok: false, error: String(err) };
     }
   });

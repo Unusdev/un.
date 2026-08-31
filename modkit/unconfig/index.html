@@ -78,8 +78,38 @@
 
     <section class="card">
       <div class="card-head">
+        <h2>Font Style</h2>
+        <p>Pick the font used throughout the game. Any file already sitting in the font folder shows up automatically — or add your own. Restart Incredibox to see it applied.</p>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label for="fontSelect">Active Font</label>
+          <select class="text-input" id="fontSelect"></select>
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-primary" id="applyFontBtn">Apply</button>
+          <button class="btn btn-ghost" id="removeFontBtn">Remove Selected</button>
+        </div>
+        <p class="status" id="fontStatus"></p>
+
+        <div class="divider"></div>
+
+        <p class="subhead">Add A Font</p>
+        <div class="field">
+          <label for="fontNameInput">Font Name (optional)</label>
+          <input type="text" class="text-input" id="fontNameInput" placeholder="e.g. My Custom Font" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-primary" id="addFontBtn">Choose Font File…</button>
+        </div>
+        <p class="status" id="addFontStatus"></p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
         <h2>Text &amp; Labels</h2>
-        <p>Edit a handful of in-game strings, including the label on the theme toggle.</p>
+        <p>Edit a handful of in-game strings, including the label on the theme toggle. Changes save automatically.</p>
       </div>
       <div class="card-body">
         <div class="field">
@@ -103,7 +133,6 @@
           <input type="text" class="text-input" id="fieldDarkModeLabel" spellcheck="false">
         </div>
         <div class="card-footer">
-          <button class="btn btn-primary" id="saveTextBtn">Save Text</button>
           <p class="status" id="textStatus"></p>
         </div>
       </div>

@@ -7,11 +7,29 @@
     --col4: #232323;
     --col-blue: #2c86fe;
     --col-blue-light1: #2772d8;
-    --darkmode-bck: #121212
+    --darkmode-bck: #121212;
+
+    /* macOS-style "liquid glass" / vibrancy material, shared by the
+       popup backdrop (.bac) and the popup card itself (.pop) so both
+       modes look consistent. Light mode's alpha was pushed to .78 in
+       a previous pass to help readability, but at that opacity it
+       just reads as a flat white card and the blur underneath barely
+       shows - so it looked like the glass effect had vanished. Backed
+       it down to .5/.42 here: still noticeably more legible than the
+       original .35, but low enough that the blur/saturation actually
+       reads as glass instead of paint. Dark mode's .78 is left as-is
+       since dark-on-dark contrast reads glassy at a higher opacity. */
+    --glass-blur: blur(32px) saturate(200%);
+    --glass-light-bac: rgba(250, 250, 250, .42);
+    --glass-light-pop: rgba(255, 255, 255, .5);
+    --glass-light-border: rgba(255, 255, 255, .75);
+    --glass-dark-bac: rgba(24, 24, 24, .6);
+    --glass-dark-pop: rgba(30, 30, 30, .78);
+    --glass-dark-border: rgba(255, 255, 255, .09)
 }
 
 * {
-    font-family: -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-family: Sf Mono, -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 .darkmode ::-webkit-scrollbar {
@@ -35,6 +53,12 @@
     src: url(../font/raleway-bold-webfont.woff2) format("woff2"), url(../font/raleway-bold-webfont.woff) format("woff");
     font-weight: 400;
     font-style: normal
+}
+
+select.text-input {
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
 }
 
 @font-face {
@@ -469,7 +493,7 @@ body.miniPlayer #lock-pause .bt .bck {
     top: 110px;
     left: 50%;
     width: 500px;
-    margin-left: -235px;
+    margin-left: -250px;
     height: 108px;
     -webkit-transform: translateY(0);
     transform: translateY(0);
@@ -4983,9 +5007,9 @@ video::-webkit-media-controls {
     width: 400%;
     height: 400%;
     opacity: 0;
-    background-color: rgba(255, 255, 255, .35);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    background-color: var(--glass-light-bac);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .fluid .box-popup .bac {
@@ -4996,9 +5020,9 @@ video::-webkit-media-controls {
 }
 
 .darkmode .box-popup .bac {
-    background-color: rgba(30, 30, 30, .3);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    background-color: var(--glass-dark-bac);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .box-popup .bac.animateFadeIn {
@@ -5060,6 +5084,10 @@ video::-webkit-media-controls {
 
 .box-popup .box .pop {
     border-radius: 24px;
+    background-color: var(--glass-light-pop);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-light-border);
     box-shadow: 
         0 1px 2px rgba(0,0,0,.08),
         0 8px 24px rgba(0,0,0,.16),
@@ -5067,7 +5095,14 @@ video::-webkit-media-controls {
 }
 
 .darkmode .box-popup .box .pop {
-    background-color: var(--darkmode-bck)
+    background-color: var(--glass-dark-pop);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-dark-border);
+    box-shadow:
+        0 1px 2px rgba(0,0,0,.3),
+        0 8px 24px rgba(0,0,0,.45),
+        0 24px 48px rgba(0,0,0,.35)
 }
 
 .box-popup .box .pop span.icon {
@@ -5549,11 +5584,11 @@ video::-webkit-media-controls {
     height: 0;
     border-style: solid;
     border-width: 0 16px 40px;
-    border-color: transparent transparent #fafafa
+    border-color: transparent transparent var(--glass-light-pop)
 }
 
 .darkmode .box-popup.pop-bonus-unlock .box .pop #pointe {
-    border-color: transparent transparent var(--darkmode-bck)
+    border-color: transparent transparent var(--glass-dark-pop)
 }
 
 .mouseEvent .box-popup.pop-bonus-unlock .box .pop .container {
@@ -5721,14 +5756,40 @@ video::-webkit-media-controls {
     cursor: pointer
 }
 
-#home-bt-credits {
-    position: relative;
-    left: -815px;
-    top: -300px;
-
+#home-bt-credits,
+#home-bt-music {
+    /* was "position: relative" with huge negative left/top offsets.
+       That overrode the global ".bt { position: absolute }" rule (id
+       specificity beats class specificity) and left these two buttons
+       sitting in normal document flow instead of floating over #home.
+       If they weren't nested inside an already-positioned/fixed-size
+       ancestor, that flow presence could shove sibling content -
+       including the whole #app-incredibox stage - away from center.
+       Restoring position:absolute makes them behave exactly like every
+       other .bt icon in this stylesheet (#home-bt-info, #home-bt-fs,
+       etc.) and removes them from flow entirely. */
+    position: absolute;
+    top: 44px;
+    width: 44px;
+    height: 44px;
+    min-width: 0;
+    min-height: 0;
     opacity: 0;
     animation: musicFadeIn 1s ease forwards;
     animation-delay: 7s;
+}
+
+/* Left side, same row as #home-bt-news. #home-bt-news is 78px wide
+   starting at left:31px (so it occupies roughly x:31-109px) - these
+   two start at left:120px to clear it with a bit of breathing room,
+   then repeat the 59px rhythm used by the right-side cluster
+   (#home-bt-fs/info/param at right:162/103/44px). Adjust to taste. */
+#home-bt-credits {
+    left: 120px;
+}
+
+#home-bt-music {
+    left: 179px;
 }
 
 #home-bt-credits .bck img {
@@ -5736,16 +5797,6 @@ video::-webkit-media-controls {
     height: 100%;
     object-fit: contain;
     display: block;
-}
-
-#home-bt-music {
-    position: relative;
-    left: -800px;
-    top: -300px;
-
-    opacity: 0;
-    animation: musicFadeIn 1s ease forwards;
-    animation-delay: 7s;
 }
 
 @keyframes musicFadeIn {
@@ -7794,4 +7845,19 @@ body.ultrawide .box-popup.middle .flex {
 #sp-select .icon#icon7,
 #sp-select .icon#icon8 {
     display: none;
+}
+/* unconfig:auto-font */
+@font-face {
+    font-family: Raleway;
+    src: url(../font/raleway-black-webfont.woff2) format("woff2");
+    font-weight: 400;
+    font-style: normal
+}
+
+/* unconfig:auto-font */
+@font-face {
+    font-family: Sf Mono;
+    src: url(../font/sf-mono-light.woff2) format("woff2");
+    font-weight: 400;
+    font-style: normal
 }
