@@ -12,3 +12,8 @@ window._electron = {
     getLocale: () => ipcRenderer.sendSync("get-locale")
   }
 };
+
+
+window.modkit = {
+  openDesktop: () => ipcRenderer.send("open-modkit-desktop")
+};

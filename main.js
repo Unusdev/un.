@@ -38,6 +38,10 @@ ipcMain.on("get-locale", (event) => {
   event.returnValue = app.getLocale();
 });
 
+ipcMain.on("open-modkit-desktop", () => {
+  openDesktop(BrowserWindow);
+});
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     title: "Incredibox",

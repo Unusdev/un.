@@ -7,7 +7,12 @@ let character = {
   percentageMax: 0.2,
   width: 164,
   height: 380,
-  headHeight: 223
+  headHeight: 223,
+  // Editor-only preview settings — never written to the exported JSON.
+  // Body defaults to Slot 2 (Width, 0) — confirmed correct for this sheet.
+  bodyX: 164,
+  bodyY: 0,
+  hdSprite: false
 };
 
 let totalFrames = 60;
@@ -42,11 +47,8 @@ let audioBuffer = null;
 let audioCtx = null;
 let audioFilePath = null;
 
-let sliceMode = 'auto';
 let libraryFrames = [];
 let selectedLibraryIndex = -1;
-let manualBoxMode = 'fixed';
-let manualDrag = null;
 
 const sheetCanvas = document.getElementById('sheetCanvas');
 const sheetCtx = sheetCanvas.getContext('2d');
@@ -63,6 +65,11 @@ const totalFramesInput = document.getElementById('totalFramesInput');
 const timelineZoomInput = document.getElementById('timelineZoomInput');
 const timelineZoomLabel = document.getElementById('timelineZoomLabel');
 
+// Body background + HD Sprite controls (editor-only, not exported).
+const bodyXInput = document.getElementById('bodyX');
+const bodyYInput = document.getElementById('bodyY');
+const hdSpriteInput = document.getElementById('hdSprite');
+
 const propOffsetXInput = document.getElementById('propOffsetX');
 const propOffsetYInput = document.getElementById('propOffsetY');
 const propEaseInput = document.getElementById('propEase');
@@ -72,6 +79,8 @@ const spriteKfFrameLabel = document.getElementById('spriteKfFrameLabel');
 const xyKfFrameLabel = document.getElementById('xyKfFrameLabel');
 const imageReplacerBox = document.getElementById('imageReplacerBox');
 const imageReplacerCanvas = document.getElementById('imageReplacerCanvas');
+const spriteKfXInput = document.getElementById('spriteKfX');
+const spriteKfYInput = document.getElementById('spriteKfY');
 
 let keyframeDrag = null;
 
@@ -107,7 +116,21 @@ const modKeyLabel = isMac ? 'Cmd' : 'Ctrl';
 
 function isModKey(e) { return e.ctrlKey || e.metaKey; }
 
+// Heads render shifted by a fixed (9, 27) — this bakes that correction into
+// every place a head gets drawn or exported, so the XY tab can just show
+// plain 0,0 and have it line up right. Applied on top of whatever the
+// keyframe's own offsetX/offsetY is — never stored, never shown in the UI.
+const HEAD_OFFSET_CORRECTION_X = 9;
+const HEAD_OFFSET_CORRECTION_Y = 27;
+
 function setStatus(msg) { statusBar.textContent = msg; }
+
+// HD Sprite scale factor. Sheet sampling (source AND the on-screen preview
+// canvas) is read at this multiple; everything stored in tracks/JSON stays
+// at 1x regardless, so toggling this never touches exported data.
+function getHdScale() {
+  return hdSpriteInput.checked ? 2 : 1;
+}
 
 function refreshUpdateJsonBtn() {
   updateJsonBtn.disabled = !sourceJsonPath;
@@ -127,6 +150,9 @@ function syncCharacterFromInputs() {
   character.height = Number(frameHeightInput.value);
   character.headHeight = Number(headHeightInput.value);
   character.percentageMax = Number(percentageMaxInput.value);
+  character.bodyX = Number(bodyXInput.value) || 0;
+  character.bodyY = Number(bodyYInput.value) || 0;
+  character.hdSprite = hdSpriteInput.checked;
   totalFrames = Math.max(1, Number(totalFramesInput.value) || 60);
 }
 
@@ -524,28 +550,63 @@ function renderImageReplacerPreview() {
   const ctx = imageReplacerCanvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
   if (!spriteImg) return;
+  const hd = getHdScale();
   const spriteSel = selFor('sprite');
   const src = (spriteSel.primary >= 0 && tracks.sprite[spriteSel.primary])
     ? tracks.sprite[spriteSel.primary]
     : resolveSpriteFrame(playheadFrame);
-  ctx.drawImage(spriteImg, src.x, src.y, w, h, 0, 0, w, h);
+  ctx.drawImage(spriteImg, src.x * hd, src.y * hd, w * hd, h * hd, 0, 0, w, h);
 }
 
 function paintCanvas(r) {
+  const hd = getHdScale();
   const w = Number(frameWidthInput.value) || 164;
   const headH = Number(headHeightInput.value) || 223;
   const fullH = Number(frameHeightInput.value) || 380;
+  const bodyX = Number(bodyXInput.value) || 0;
+  const bodyY = Number(bodyYInput.value) || 0;
 
-  previewCanvas.width = w;
-  previewCanvas.height = fullH;
-  previewCtx.clearRect(0, 0, w, fullH);
+  // Internal buffer resolution scales with HD for crisp sampling, but the
+  // on-screen (CSS) size stays pinned to the logical w/fullH always — so
+  // toggling HD Sprite never changes how big the preview looks or how far
+  // the mouse has to move to drag/animate the head.
+  previewCanvas.width = w * hd;
+  previewCanvas.height = fullH * hd;
+  previewCanvas.style.width = w + 'px';
+  previewCanvas.style.height = fullH + 'px';
+  previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
 
   if (spriteImg) {
-    previewCtx.drawImage(spriteImg, r.x, r.y, w, headH, r.offsetX, r.offsetY, w, headH);
+    // Body: a static, non-animated background layer sampled from a fixed
+    // point in the sheet, drawn full-height behind the head every frame.
+    try {
+      previewCtx.drawImage(
+        spriteImg,
+        bodyX * hd, bodyY * hd, w * hd, fullH * hd,
+        0, 0, w * hd, fullH * hd
+      );
+    } catch (e) {
+      console.error('Error rendering body background:', e);
+    }
+
+    // Head: the animated crop, drawn on top of the body. Shifted by the
+    // fixed correction so 0,0 in the XY tab lines up right.
+    try {
+      previewCtx.drawImage(
+        spriteImg,
+        r.x * hd, r.y * hd, w * hd, headH * hd,
+        (r.offsetX + HEAD_OFFSET_CORRECTION_X) * hd, (r.offsetY + HEAD_OFFSET_CORRECTION_Y) * hd, w * hd, headH * hd
+      );
+    } catch (e) {
+      console.error('Error rendering head:', e);
+    }
   }
 
   previewCtx.strokeStyle = 'rgba(255,255,255,0.15)';
-  previewCtx.strokeRect(0, 0, w, headH);
+  previewCtx.strokeRect(
+    (r.offsetX + HEAD_OFFSET_CORRECTION_X) * hd, (r.offsetY + HEAD_OFFSET_CORRECTION_Y) * hd,
+    w * hd, headH * hd
+  );
 }
 
 function renderPreview() {
@@ -673,6 +734,8 @@ function refreshSelectionUI() {
   const spriteSel = selFor('sprite');
   if (spriteSel.primary >= 0 && tracks.sprite[spriteSel.primary]) {
     const k = tracks.sprite[spriteSel.primary];
+    spriteKfXInput.value = k.x;
+    spriteKfYInput.value = k.y;
     const label = spriteSel.indices.size > 1
       ? `${spriteSel.indices.size} sprite keyframes selected (editing frame ${k.frame})`
       : `sprite keyframe @ frame ${k.frame}`;
@@ -728,6 +791,24 @@ let offsetEditUndoPushed = false;
       renderKeyLane('xy');
     }
     renderPreview();
+  });
+});
+
+let spriteEditUndoPushed = false;
+[spriteKfXInput, spriteKfYInput].forEach(inp => {
+  inp.addEventListener('focus', () => { spriteEditUndoPushed = false; });
+  inp.addEventListener('blur', () => { spriteEditUndoPushed = false; });
+  inp.addEventListener('input', () => {
+    const sel = selFor('sprite');
+    const k = tracks.sprite[sel.primary];
+    if (k) {
+      if (!spriteEditUndoPushed) { pushUndo(); spriteEditUndoPushed = true; }
+      k.x = Number(spriteKfXInput.value) || 0;
+      k.y = Number(spriteKfYInput.value) || 0;
+      renderKeyLane('sprite');
+      renderPreview();
+      renderImageReplacerPreview();
+    }
   });
 });
 
@@ -966,26 +1047,40 @@ previewCanvas.addEventListener('mousedown', (e) => {
   if (!spriteImg) return;
   let xySel = selFor('xy');
   if (xySel.primary < 0 || !tracks.xy[xySel.primary]) {
-
-    const idx = sampleStepIndexIn(tracks.xy, playheadFrame);
-    if (idx === -1) return;
+    // Nothing explicitly selected — add (or reuse) an XY keyframe right at
+    // the playhead instead of quietly nudging whichever earlier keyframe
+    // currently drives this frame.
+    const keys = tracks.xy;
+    let idx = keys.findIndex(k => k.frame === playheadFrame);
+    if (idx === -1) {
+      pushUndo();
+      const held = resolveXyFrame(playheadFrame);
+      keys.push({ frame: playheadFrame, offsetX: held.offsetX, offsetY: held.offsetY, ease: 'none' });
+      sortKeysBy('xy');
+      idx = keys.findIndex(k => k.frame === playheadFrame);
+    }
     selectKeyframe('xy', idx);
     xySel = selFor('xy');
   }
+  const hd = getHdScale();
   const w = Number(frameWidthInput.value) || 164;
   const headH = Number(headHeightInput.value) || 223;
   const r = currentFieldValues();
   const p = previewToCanvasPixel(e);
 
-  if (p.x < r.offsetX || p.x > r.offsetX + w || p.y < r.offsetY || p.y > r.offsetY + headH) return;
+  // r.offsetX/offsetY are logical (1x) units; the canvas may render at hd
+  // scale, and the head itself is drawn shifted by the correction constant
+  // — bring the hit box into the same space as the actual drawn head.
+  if (p.x < (r.offsetX + HEAD_OFFSET_CORRECTION_X) * hd || p.x > (r.offsetX + HEAD_OFFSET_CORRECTION_X + w) * hd
+    || p.y < (r.offsetY + HEAD_OFFSET_CORRECTION_Y) * hd || p.y > (r.offsetY + HEAD_OFFSET_CORRECTION_Y + headH) * hd) return;
 
   gizmoDrag = {
     startClientX: e.clientX,
     startClientY: e.clientY,
     startOffsetX: r.offsetX,
     startOffsetY: r.offsetY,
-    scaleX: p.scaleX,
-    scaleY: p.scaleY,
+    scaleX: p.scaleX / hd,
+    scaleY: p.scaleY / hd,
     pushedUndo: false
   };
   previewCanvas.classList.add('dragging');
@@ -1042,6 +1137,7 @@ function drawPreviewFrame(frame) {
 function startPlaying() {
   if (playing) return;
   playing = true;
+  clearAllSelections();
   playPauseBtn.textContent = '⏸';
   pulseIcon(playPauseBtn);
 
@@ -1143,19 +1239,6 @@ audioVolumeInput.addEventListener('input', (e) => {
 
 fpsInput.addEventListener('input', () => { drawWaveformSafely(); });
 
-document.querySelectorAll('.sliceModeTab').forEach(tab => {
-  tab.addEventListener('click', () => setSliceMode(tab.dataset.mode));
-});
-
-function setSliceMode(mode) {
-  sliceMode = mode;
-  document.querySelectorAll('.sliceModeTab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
-  document.getElementById('sliceModeAuto').style.display = mode === 'auto' ? '' : 'none';
-  document.getElementById('sliceModeGrid').style.display = mode === 'grid' ? '' : 'none';
-  document.getElementById('sliceModeManual').style.display = mode === 'manual' ? '' : 'none';
-  drawSliceOverlay();
-}
-
 function drawSliceOverlay() {
   sliceOverlayCtx.clearRect(0, 0, sliceOverlayCanvas.width, sliceOverlayCanvas.height);
   if (!spriteImg) return;
@@ -1163,29 +1246,10 @@ function drawSliceOverlay() {
   libraryFrames.forEach((f, i) => {
     sliceOverlayCtx.strokeStyle = i === selectedLibraryIndex
       ? '#ff7a5c'
-      : (f.source === 'auto' ? '#5b9dff' : f.source === 'grid' ? '#6fcf7a' : '#c095f5');
+      : '#5b9dff';
     sliceOverlayCtx.lineWidth = i === selectedLibraryIndex ? 3 : 1.5;
     sliceOverlayCtx.strokeRect(f.x + 0.5, f.y + 0.5, f.w, f.h);
   });
-
-  if (sliceMode === 'grid') {
-    const preview = computeGridFrames();
-    sliceOverlayCtx.strokeStyle = 'rgba(111, 207, 122, 0.55)';
-    sliceOverlayCtx.lineWidth = 1;
-    preview.forEach(f => sliceOverlayCtx.strokeRect(f.x + 0.5, f.y + 0.5, f.w, f.h));
-  }
-
-  if (manualDrag) {
-    const x = Math.min(manualDrag.startX, manualDrag.curX);
-    const y = Math.min(manualDrag.startY, manualDrag.curY);
-    const w = Math.abs(manualDrag.curX - manualDrag.startX);
-    const h = Math.abs(manualDrag.curY - manualDrag.startY);
-    sliceOverlayCtx.setLineDash([4, 3]);
-    sliceOverlayCtx.strokeStyle = '#ff7a5c';
-    sliceOverlayCtx.lineWidth = 2;
-    sliceOverlayCtx.strokeRect(x, y, w, h);
-    sliceOverlayCtx.setLineDash([]);
-  }
 }
 
 function setLibraryFrames(frames) {
@@ -1216,6 +1280,24 @@ function selectLibraryFrame(idx) {
   drawSliceOverlay();
 }
 
+// Sets the Body Background (Character tab) from a Frame Library thumbnail's
+// sheet position. Library frames are stored in raw image-pixel space, so
+// this converts down to logical (1x) units the same way sprite placement
+// does, keeping Body X/Y consistent with the HD Sprite toggle.
+function setBodyFromLibraryFrame(idx) {
+  const f = libraryFrames[idx];
+  if (!f) return;
+  const hd = getHdScale();
+  const logicalX = Math.round(f.x / hd);
+  const logicalY = Math.round(f.y / hd);
+  bodyXInput.value = logicalX;
+  bodyYInput.value = logicalY;
+  character.bodyX = logicalX;
+  character.bodyY = logicalY;
+  renderPreview();
+  setStatus(`Body background set from frame #${idx} → (${logicalX}, ${logicalY}).`);
+}
+
 function renderFrameLibrary() {
   const strip = document.getElementById('frameLibraryStrip');
   const empty = document.getElementById('frameLibraryEmpty');
@@ -1231,15 +1313,16 @@ function renderFrameLibrary() {
     return;
   }
 
-  const targetW = Number(frameWidthInput.value) || 164;
-  const targetH = Number(headHeightInput.value) || 223;
+  const hd = getHdScale();
+  const targetW = (Number(frameWidthInput.value) || 164) * hd;
+  const targetH = (Number(headHeightInput.value) || 223) * hd;
 
   libraryFrames.forEach((f, i) => {
     const el = document.createElement('div');
     el.className = 'libFrame' + (i === selectedLibraryIndex ? ' selected' : '');
     el.draggable = true;
     el.title = `#${i} — (${f.x}, ${f.y}) ${f.w}×${f.h}, source: ${f.source}\n`
-      + `Click to select, drag onto the Sprite track, or use the × to delete.`;
+      + `Click to select, drag onto the Sprite track, or use the × to delete. Use the B button to set as the Body background.`;
 
     const c = document.createElement('canvas');
     c.width = f.w; c.height = f.h;
@@ -1255,7 +1338,7 @@ function renderFrameLibrary() {
     if (Math.abs(f.w - targetW) > 1 || Math.abs(f.h - targetH) > 1) {
       const warn = document.createElement('div');
       warn.className = 'libFrameWarn';
-      warn.title = `Size ${f.w}×${f.h} differs from the configured ${targetW}×${targetH}. `
+      warn.title = `Size ${f.w}×${f.h} differs from the configured ${targetW}×${targetH}${hd > 1 ? ' (HD-scaled)' : ''}. `
         + `Only its (x, y) origin is used when placed — the engine always crops at the configured Width × Head Height.`;
       el.appendChild(warn);
     }
@@ -1266,9 +1349,18 @@ function renderFrameLibrary() {
     del.style.cssText = 'position:absolute; top:2px; left:2px; width:16px; height:16px; padding:0; '
       + 'line-height:14px; font-size:12px; display:none; border-radius:4px;';
     del.addEventListener('click', (e) => { e.stopPropagation(); removeLibraryFrame(i); });
-    el.addEventListener('mouseenter', () => { del.style.display = ''; });
-    el.addEventListener('mouseleave', () => { del.style.display = 'none'; });
     el.appendChild(del);
+
+    const useBody = document.createElement('button');
+    useBody.textContent = 'B';
+    useBody.title = 'Use this frame\'s position as the Body Background (Character tab)';
+    useBody.style.cssText = 'position:absolute; top:2px; right:2px; width:16px; height:16px; padding:0; '
+      + 'line-height:14px; font-size:10px; display:none; border-radius:4px;';
+    useBody.addEventListener('click', (e) => { e.stopPropagation(); setBodyFromLibraryFrame(i); });
+    el.appendChild(useBody);
+
+    el.addEventListener('mouseenter', () => { del.style.display = ''; useBody.style.display = ''; });
+    el.addEventListener('mouseleave', () => { del.style.display = 'none'; useBody.style.display = 'none'; });
 
     el.addEventListener('click', () => selectLibraryFrame(i));
     el.addEventListener('dragstart', (e) => {
@@ -1286,39 +1378,45 @@ document.getElementById('clearLibraryBtn').addEventListener('click', () => {
   setStatus('Frame library cleared.');
 });
 
+// Library frames are stored in raw sheet-pixel space (whatever the loaded
+// image actually is). tracks.sprite / the exported JSON must stay in
+// logical (1x) units regardless of HD Sprite, so we divide by the HD
+// scale factor here before writing to the timeline.
 function placeLibraryFrameAtFrame(libIdx, targetFrame) {
   const f = libraryFrames[libIdx];
   if (!f) return;
   pushUndo();
+  const hd = getHdScale();
   const frame = Math.max(0, Math.min(totalFrames - 1, targetFrame));
   const keys = tracks.sprite;
   let idx = keys.findIndex(k => k.frame === frame);
+  const logicalX = Math.round(f.x / hd);
+  const logicalY = Math.round(f.y / hd);
 
   if (idx === -1) {
-    keys.push({ frame, x: f.x, y: f.y });
+    keys.push({ frame, x: logicalX, y: logicalY });
     sortKeysBy('sprite');
     idx = keys.findIndex(k => k.frame === frame);
   } else {
-    keys[idx] = { ...keys[idx], x: f.x, y: f.y };
+    keys[idx] = { ...keys[idx], x: logicalX, y: logicalY };
   }
 
   selectKeyframe('sprite', idx);
-  setStatus(`Placed library frame #${libIdx} onto the Sprite track at frame ${frame}.`);
+  setStatus(`Placed frame #${libIdx} at frame ${frame}.`);
 }
 
 function placeLibraryFrameOnActive(libIdx) {
   const f = libraryFrames[libIdx];
   if (!f) return;
+  const hd = getHdScale();
   const sel = selFor('sprite');
 
   if (sel.primary >= 0 && tracks.sprite[sel.primary]) {
     pushUndo();
     const k = tracks.sprite[sel.primary];
-    k.x = f.x;
-    k.y = f.y;
-    renderKeyLane('sprite');
-    renderPreview();
-    renderImageReplacerPreview();
+    k.x = Math.round(f.x / hd);
+    k.y = Math.round(f.y / hd);
+    refreshSelectionUI();
     setStatus(`Placed library frame #${libIdx} onto the selected sprite keyframe (frame ${k.frame}).`);
     return;
   }
@@ -1356,58 +1454,13 @@ laneSprite.addEventListener('drop', (e) => {
   laneSprite.classList.remove('dropTarget');
   const libIdx = Number(e.dataTransfer.getData('text/plain'));
   if (Number.isNaN(libIdx)) return;
-  placeLibraryFrameAtFrame(libIdx, frameFromRulerEvent(e));
+  // Target the selected sprite keyframe if there is one; otherwise land on
+  // the playhead — not wherever the drop happened to fall on the ruler.
+  placeLibraryFrameOnActive(libIdx);
 });
 
 frameWidthInput.addEventListener('input', () => { renderFrameLibrary(); renderImageReplacerPreview(); });
 headHeightInput.addEventListener('input', () => { renderFrameLibrary(); renderImageReplacerPreview(); });
-
-function computeGridFrames() {
-  if (!spriteImg) return Object.assign([], { _cols: 0, _rows: 0 });
-  const fw = Math.max(1, Number(document.getElementById('gridFrameW').value) || 1);
-  const fh = Math.max(1, Number(document.getElementById('gridFrameH').value) || 1);
-  const sx = Math.max(0, Number(document.getElementById('gridSpacingX').value) || 0);
-  const sy = Math.max(0, Number(document.getElementById('gridSpacingY').value) || 0);
-  const ox = Math.max(0, Number(document.getElementById('gridOffsetX').value) || 0);
-  const oy = Math.max(0, Number(document.getElementById('gridOffsetY').value) || 0);
-  const w = spriteImg.naturalWidth, h = spriteImg.naturalHeight;
-  const cols = Math.max(0, Math.floor((w - ox + sx) / (fw + sx)));
-  const rows = Math.max(0, Math.floor((h - oy + sy) / (fh + sy)));
-
-  const frames = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      frames.push({ x: ox + c * (fw + sx), y: oy + r * (fh + sy), w: fw, h: fh, source: 'grid' });
-    }
-  }
-  frames._cols = cols;
-  frames._rows = rows;
-  return frames;
-}
-
-function updateGridSummary() {
-  const summary = document.getElementById('gridSummary');
-  if (!spriteImg) { summary.textContent = 'Load a sprite sheet to preview the grid.'; return; }
-  const frames = computeGridFrames();
-  summary.textContent = `${frames._cols} col(s) × ${frames._rows} row(s) = ${frames.length} frame(s).`;
-}
-
-['gridFrameW', 'gridFrameH', 'gridSpacingX', 'gridSpacingY', 'gridOffsetX', 'gridOffsetY'].forEach(id => {
-  document.getElementById(id).addEventListener('input', () => {
-    updateGridSummary();
-    drawSliceOverlay();
-  });
-});
-
-document.getElementById('gridApplyBtn').addEventListener('click', () => {
-  if (!spriteImg) { setStatus('Load a sprite sheet first.'); return; }
-  const frames = computeGridFrames();
-  if (frames.length === 0) { setStatus('Grid produced no frames — check Frame W/H against the sheet size.'); return; }
-  if (libraryFrames.length > 0 &&
-      !confirm(`Replace the ${libraryFrames.length} frame(s) already in the library with this ${frames.length}-frame grid?`)) return;
-  setLibraryFrames(frames);
-  setStatus(`Grid applied: ${frames.length} frame(s) (${frames._cols}×${frames._rows}) added to the library.`);
-});
 
 document.getElementById('autoTolerance').addEventListener('input', (e) => {
   document.getElementById('autoToleranceVal').textContent = e.target.value;
@@ -1551,51 +1604,6 @@ function sortReadingOrder(boxes) {
   return result;
 }
 
-document.getElementById('manualBoxMode').addEventListener('change', (e) => {
-  manualBoxMode = e.target.value;
-});
-document.getElementById('manualClearBtn').addEventListener('click', () => {
-  if (libraryFrames.length && !confirm('Clear all frames in the library?')) return;
-  setLibraryFrames([]);
-  setStatus('Frame library cleared.');
-});
-
-sliceOverlayCanvas.addEventListener('mousedown', (e) => {
-  if (!spriteImg || sliceMode !== 'manual' || manualBoxMode !== 'freeform') return;
-  const p = sheetClientToImagePixel(e);
-  manualDrag = { startX: p.x, startY: p.y, curX: p.x, curY: p.y };
-  drawSliceOverlay();
-});
-sliceOverlayCanvas.addEventListener('mousemove', (e) => {
-  if (!manualDrag) return;
-  const p = sheetClientToImagePixel(e);
-  manualDrag.curX = p.x; manualDrag.curY = p.y;
-  drawSliceOverlay();
-});
-window.addEventListener('mouseup', () => {
-  if (!manualDrag) return;
-  const x = Math.min(manualDrag.startX, manualDrag.curX);
-  const y = Math.min(manualDrag.startY, manualDrag.curY);
-  const w = Math.abs(manualDrag.curX - manualDrag.startX);
-  const h = Math.abs(manualDrag.curY - manualDrag.startY);
-  manualDrag = null;
-  if (w >= 2 && h >= 2) {
-    addLibraryFrame({ x, y, w, h, source: 'manual' });
-    setStatus(`Manual frame added at (${x}, ${y}), ${w}×${h}.`);
-  } else {
-    drawSliceOverlay();
-  }
-});
-
-sliceOverlayCanvas.addEventListener('click', (e) => {
-  if (!spriteImg || sliceMode !== 'manual' || manualBoxMode !== 'fixed') return;
-  const p = sheetClientToImagePixel(e);
-  const fw = Number(frameWidthInput.value) || 164;
-  const fh = Number(headHeightInput.value) || 223;
-  addLibraryFrame({ x: p.x, y: p.y, w: fw, h: fh, source: 'manual' });
-  setStatus(`Manual frame added at (${p.x}, ${p.y}).`);
-});
-
 sliceOverlayCanvas.addEventListener('dblclick', (e) => {
   if (!spriteImg) return;
   const p = sheetClientToImagePixel(e);
@@ -1607,6 +1615,25 @@ sliceOverlayCanvas.addEventListener('dblclick', (e) => {
       return;
     }
   }
+});
+
+// HD Sprite toggle — editor-only preview scaling. Re-render everything that
+// samples the sheet; never touches tracks/character export values.
+hdSpriteInput.addEventListener('change', () => {
+  character.hdSprite = hdSpriteInput.checked;
+  renderFrameLibrary();
+  renderImageReplacerPreview();
+  drawPreviewFrame(playheadFrame);
+  setStatus(`HD Sprite ${hdSpriteInput.checked ? 'on' : 'off'}. Your exported file doesn't change either way.`);
+});
+
+// Body Background X/Y — editor-only static background layer.
+[bodyXInput, bodyYInput].forEach(inp => {
+  inp.addEventListener('input', () => {
+    character.bodyX = Number(bodyXInput.value) || 0;
+    character.bodyY = Number(bodyYInput.value) || 0;
+    renderPreview();
+  });
 });
 
 document.addEventListener('keydown', (e) => {
@@ -1677,12 +1704,27 @@ document.getElementById('openSpriteBtn').addEventListener('click', async () => {
   spriteFilePath = result.filePath;
   spriteImg = new Image();
   spriteImg.onload = () => {
+    // Auto-detect an "-hd" filename suffix (e.g. "lead-sprite-hd.webp") and
+    // flip HD Sprite on automatically, matching the original AnimPolo tool.
+    const baseName = spriteFilePath.split(/[\\/]/).pop() || '';
+    const isHdNamed = /-hd\.[a-z0-9]+$/i.test(baseName);
+    if (isHdNamed && !hdSpriteInput.checked) {
+      hdSpriteInput.checked = true;
+      character.hdSprite = true;
+    }
+    // Body Background defaults to Slot 2 (Width, 0) on every fresh sheet load.
+    const slot2X = Number(frameWidthInput.value) || 164;
+    bodyXInput.value = slot2X;
+    bodyYInput.value = 0;
+    character.bodyX = slot2X;
+    character.bodyY = 0;
     drawSheet();
     renderFrameLibrary();
     renderImageReplacerPreview();
-    setStatus(`Sprite sheet loaded: ${spriteFilePath} (${spriteImg.naturalWidth}x${spriteImg.naturalHeight})`);
     drawPreviewFrame(playheadFrame);
     runAutoDetect(true);
+    setStatus(`Sprite sheet loaded: ${spriteFilePath} (${spriteImg.naturalWidth}x${spriteImg.naturalHeight})`
+      + (isHdNamed ? ' — filename ends in "-hd", HD Sprite enabled automatically.' : ''));
   };
   spriteImg.onerror = () => setStatus('Could not decode that image — it may be corrupted or an unsupported format.');
   spriteImg.src = result.base64;
@@ -1706,7 +1748,14 @@ function importFromArrayFrame(arrayFrame) {
       spriteKeys.push({ frame: i, x, y });
     }
     if (firstXy || ox !== prevOX || oy !== prevOY) {
-      xyKeys.push({ frame: i, offsetX: ox, offsetY: oy, ease: 'none' });
+      // Subtract the correction back out — exported files have it baked
+      // in, but the editor always works in the clean, uncorrected numbers.
+      xyKeys.push({
+        frame: i,
+        offsetX: ox - HEAD_OFFSET_CORRECTION_X,
+        offsetY: oy - HEAD_OFFSET_CORRECTION_Y,
+        ease: 'none'
+      });
     }
     prevX = x; prevY = y; prevOX = ox; prevOY = oy;
     firstSprite = false; firstXy = false;
@@ -1732,6 +1781,12 @@ document.getElementById('openJsonBtn').addEventListener('click', async () => {
     character.width = Number(json.width) || 164;
     character.height = Number(json.height) || 380;
     character.headHeight = Number(json.headHeight) || 223;
+    // Body Background / HD Sprite are editor-only and aren't part of the
+    // exported format, so reset them for the newly-opened character/sheet.
+    // Default to Slot 2 (Width, 0).
+    character.bodyX = character.width;
+    character.bodyY = 0;
+    character.hdSprite = false;
 
     const arrayFrame = Array.isArray(json.arrayFrame) ? json.arrayFrame : [];
     totalFrames = arrayFrame.length || 60;
@@ -1744,6 +1799,9 @@ document.getElementById('openJsonBtn').addEventListener('click', async () => {
     headHeightInput.value = character.headHeight;
     percentageMaxInput.value = character.percentageMax;
     totalFramesInput.value = totalFrames;
+    bodyXInput.value = character.bodyX;
+    bodyYInput.value = character.bodyY;
+    hdSpriteInput.checked = character.hdSprite;
 
     selection = { sprite: { indices: new Set(), primary: -1 }, xy: { indices: new Set(), primary: -1 } };
     keyClipboard = null;
@@ -1767,13 +1825,21 @@ function bakeArrayFrame() {
   const arrayFrame = [];
   for (let f = 0; f < totalFrames; f++) {
     const r = resolveFrame(f);
-    arrayFrame.push({ prop: [r.x, r.y, Math.round(r.offsetX), Math.round(r.offsetY)].join(',') });
+    arrayFrame.push({
+      prop: [
+        r.x, r.y,
+        Math.round(r.offsetX) + HEAD_OFFSET_CORRECTION_X,
+        Math.round(r.offsetY) + HEAD_OFFSET_CORRECTION_Y
+      ].join(',')
+    });
   }
   return arrayFrame;
 }
 
 function buildOutputJson() {
   syncCharacterFromInputs();
+  // Note: bodyX/bodyY/hdSprite are intentionally NOT included below.
+  // They're editor-only preview aids and were never part of this format.
   return {
     animeName: character.animeName,
     percentageMax: String(character.percentageMax),
@@ -1824,7 +1890,10 @@ document.getElementById('replaceJsonBtn').addEventListener('click', async () => 
 });
 
 document.getElementById('newBtn').addEventListener('click', () => {
-  character = { animeName: 'Name Here', percentageMax: 0.2, width: 164, height: 380, headHeight: 223 };
+  character = {
+    animeName: 'Name Here', percentageMax: 0.2, width: 164, height: 380, headHeight: 223,
+    bodyX: 164, bodyY: 0, hdSprite: false
+  };
   totalFrames = 60;
   tracks = { sprite: [{ frame: 0, x: 0, y: 0 }], xy: [{ frame: 0, offsetX: 0, offsetY: 0, ease: 'none' }] };
   selection = { sprite: { indices: new Set(), primary: -1 }, xy: { indices: new Set(), primary: -1 } };
@@ -1841,6 +1910,9 @@ document.getElementById('newBtn').addEventListener('click', () => {
   headHeightInput.value = character.headHeight;
   percentageMaxInput.value = character.percentageMax;
   totalFramesInput.value = totalFrames;
+  bodyXInput.value = character.bodyX;
+  bodyYInput.value = character.bodyY;
+  hdSpriteInput.checked = character.hdSprite;
 
   renderTimeline();
   drawPreviewFrame(0);
@@ -1912,7 +1984,6 @@ attachColResize(document.getElementById('resizeSidePanel'), document.getElementB
 document.getElementById('saveJsonBtn').title = `Save JSON (${modKeyLabel}+S)`;
 document.getElementById('openJsonBtn').title = `Open JSON (${modKeyLabel}+O)`;
 
-setSliceMode('auto');
 ensureAudioPlayhead();
 applyZoom();
 setActiveTrack('xy');

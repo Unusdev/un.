@@ -9,16 +9,6 @@
     --col-blue-light1: #2772d8;
     --darkmode-bck: #121212;
 
-    /* macOS-style "liquid glass" / vibrancy material, shared by the
-       popup backdrop (.bac) and the popup card itself (.pop) so both
-       modes look consistent. Light mode's alpha was pushed to .78 in
-       a previous pass to help readability, but at that opacity it
-       just reads as a flat white card and the blur underneath barely
-       shows - so it looked like the glass effect had vanished. Backed
-       it down to .5/.42 here: still noticeably more legible than the
-       original .35, but low enough that the blur/saturation actually
-       reads as glass instead of paint. Dark mode's .78 is left as-is
-       since dark-on-dark contrast reads glassy at a higher opacity. */
     --glass-blur: blur(32px) saturate(200%);
     --glass-light-bac: rgba(250, 250, 250, .42);
     --glass-light-pop: rgba(255, 255, 255, .5);
@@ -26,10 +16,6 @@
     --glass-dark-bac: rgba(24, 24, 24, .6);
     --glass-dark-pop: rgba(30, 30, 30, .78);
     --glass-dark-border: rgba(255, 255, 255, .09)
-}
-
-* {
-    font-family: Sf Mono, -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 .darkmode ::-webkit-scrollbar {
@@ -2627,13 +2613,11 @@ body:not(.fluid) #box-top #box-bt #box-bt2 {
     height: 100%;
     -webkit-transform: translateZ(0);
     transform: translateZ(0)
-        /* !bug sur Safari, sans ça le menu disparait pendant la transition */
 }
 
 #box-top #box-bt1 .bt {
     -webkit-transform: translateZ(0);
-    transform: translateZ(0)
-        /* !bug sur iPhone7+, les boutons back, reset, random et record disparaissent après avoir regardé un replay dans la Playlist... */
+    transform: translateZ(0)        
 }
 
 #box-top #box-bt1 .bt.right {
@@ -5758,16 +5742,6 @@ video::-webkit-media-controls {
 
 #home-bt-credits,
 #home-bt-music {
-    /* was "position: relative" with huge negative left/top offsets.
-       That overrode the global ".bt { position: absolute }" rule (id
-       specificity beats class specificity) and left these two buttons
-       sitting in normal document flow instead of floating over #home.
-       If they weren't nested inside an already-positioned/fixed-size
-       ancestor, that flow presence could shove sibling content -
-       including the whole #app-incredibox stage - away from center.
-       Restoring position:absolute makes them behave exactly like every
-       other .bt icon in this stylesheet (#home-bt-info, #home-bt-fs,
-       etc.) and removes them from flow entirely. */
     position: absolute;
     top: 44px;
     width: 44px;
@@ -5779,13 +5753,40 @@ video::-webkit-media-controls {
     animation-delay: 7s;
 }
 
-/* Left side, same row as #home-bt-news. #home-bt-news is 78px wide
-   starting at left:31px (so it occupies roughly x:31-109px) - these
-   two start at left:120px to clear it with a bit of breathing room,
-   then repeat the 59px rhythm used by the right-side cluster
-   (#home-bt-fs/info/param at right:162/103/44px). Adjust to taste. */
+#home-bt-credits .bck {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 #home-bt-credits {
     left: 120px;
+}
+
+#home-bt-ubm {
+    position: absolute;
+    top: 44px;
+    left: 65px;
+    width: 44px;
+    height: 44px;
+    min-width: 0;
+    min-height: 0;
+    opacity: 0;
+    animation: musicFadeIn 1s ease forwards;
+    animation-delay: 7s;
+}
+
+#home-bt-ubm .bck {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#home-bt-ubm .bck img {
+    width: 80%;
+    height: 80%;
+    object-fit: contain;
+    display: block;
 }
 
 #home-bt-music {
@@ -5793,8 +5794,8 @@ video::-webkit-media-controls {
 }
 
 #home-bt-credits .bck img {
-    width: 100%;
-    height: 100%;
+    width: 65%;
+    height: 65%;
     object-fit: contain;
     display: block;
 }
@@ -6501,7 +6502,7 @@ input[type=text].invalid {
 }
 
 #console #cons-log #cons-eval input {
-    font-family: Lucida Grande, sans-serif !important;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif !important;
     font-size: 12px;
     letter-spacing: 1px;
     color: #000
@@ -7860,4 +7861,59 @@ body.ultrawide .box-popup.middle .flex {
     src: url(../font/sf-mono-light.woff2) format("woff2");
     font-weight: 400;
     font-style: normal
+}/* unconfig:auto-font */
+@font-face {
+    font-family: Raleway;
+    src: url(../font/raleway-italic-webfont.woff2) format("woff2");
+    font-weight: 400;
+    font-style: normal
 }
+
+/* unconfig:auto-font */
+@font-face {
+    font-family: Sf Mono;
+    src: url(../font/sf-mono-regular.woff2) format("woff2");
+    font-weight: 400;
+    font-style: normal
+}
+
+/* unconfig:auto-font */
+@font-face {
+    font-family: Raleway;
+    src: url(../font/raleway-thin-webfont.woff2) format("woff2");
+    font-weight: 400;
+    font-style: normal
+}
+
+/* unconfig:auto-font */
+@font-face {
+    font-family: Sf Mono;
+    src: url(../font/sf-mono-light.woff) format("woff");
+    font-weight: 400;
+    font-style: normal
+}
+
+/* unconfig:auto-font */
+@font-face {
+    font-family: Raleway;
+    src: url(../font/raleway-black-webfont.woff) format("woff");
+    font-weight: 400;
+    font-style: normal
+}
+
+/* unconfig:auto-font */
+@font-face {
+    font-family: Sf Mono;
+    src: url(../font/sf-mono-regular.woff) format("woff");
+    font-weight: 400;
+    font-style: normal
+}
+
+/* unconfig:auto-font */
+@font-face {
+    font-family: Raleway;
+    src: url(../font/raleway-italic-webfont.woff) format("woff");
+    font-weight: 400;
+    font-style: normal
+}
+
