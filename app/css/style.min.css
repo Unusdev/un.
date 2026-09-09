@@ -7917,3 +7917,11 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
+/* unconfig:auto-font */
+@font-face {
+    font-family: Raleway;
+    src: url(../font/raleway-thin-webfont.woff) format("woff");
+    font-weight: 400;
+    font-style: normal
+}
+
