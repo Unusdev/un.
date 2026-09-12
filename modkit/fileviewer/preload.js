@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('versionmaker', {
     ipcRenderer.invoke('versionmaker:rename-polo', { versionId, index, newDisplayName }),
   setPoloColor: (versionId, index, hex) =>
     ipcRenderer.invoke('versionmaker:set-polo-color', { versionId, index, hex }),
+  setPoloLoops: (versionId, index, loops) =>
+    ipcRenderer.invoke('versionmaker:set-polo-loops', { versionId, index, loops }),
 
   getPoloSprite: (versionId, index) =>
     ipcRenderer.invoke('versionmaker:get-polo-sprite', { versionId, index }),

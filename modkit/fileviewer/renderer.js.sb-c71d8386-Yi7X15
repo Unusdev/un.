@@ -42,6 +42,9 @@ const els = {
   editorColorHex: document.getElementById('editorColorHex'),
   editorColorStatus: document.getElementById('editorColorStatus'),
 
+  editorLoopStepper: document.getElementById('editorLoopStepper'),
+  editorLoopStatus: document.getElementById('editorLoopStatus'),
+
   editorSpritePreview: document.getElementById('editorSpritePreview'),
   editorSpriteMeta: document.getElementById('editorSpriteMeta'),
   editorSpriteBtn: document.getElementById('editorSpriteBtn'),
@@ -256,6 +259,9 @@ async function populatePoloEditor(index) {
   applyColorToEditorUI(p.color);
   setStatus(els.editorColorStatus, '');
 
+  applyLoopsToEditorUI(p.uniqsnd);
+  setStatus(els.editorLoopStatus, '');
+
   setStatus(els.editorSpriteStatus, '');
   els.editorSpriteMeta.textContent = '';
   els.editorSpritePreview.removeAttribute('src');
@@ -359,6 +365,32 @@ async function commitColor(hex) {
     state.versionDetail.polos[state.currentPoloIndex].color = res.hex;
   } else {
     setStatus(els.editorColorStatus, res.error || 'Failed to save color.', 'err');
+  }
+}
+
+function applyLoopsToEditorUI(uniqsnd) {
+  const loops = uniqsnd ? 1 : 2;
+  els.editorLoopStepper.querySelectorAll('.loop-step-btn').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.loops) === loops);
+  });
+}
+els.editorLoopStepper.querySelectorAll('.loop-step-btn').forEach((btn) => {
+  btn.addEventListener('click', () => commitLoops(Number(btn.dataset.loops)));
+});
+
+async function commitLoops(loops) {
+  const p = state.versionDetail.polos[state.currentPoloIndex];
+  if ((p.uniqsnd ? 1 : 2) === loops) return;
+
+  setStatus(els.editorLoopStatus, 'Saving\u2026');
+  const res = await window.versionmaker.setPoloLoops(state.selectedVersion.id, state.currentPoloIndex, loops);
+  if (res.ok) {
+    p.uniqsnd = res.uniqsnd;
+    applyLoopsToEditorUI(p.uniqsnd);
+    setStatus(els.editorLoopStatus, 'Saved \u2713', 'ok');
+    renderSoundSlots(p);
+  } else {
+    setStatus(els.editorLoopStatus, res.error || 'Failed to save.', 'err');
   }
 }
 
