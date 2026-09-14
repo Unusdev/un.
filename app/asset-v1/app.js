@@ -27,12 +27,8 @@ var app=new function(){
             name:"1_polo_temp",
             color:"FFFFFF",
             uniqsnd:!0
-        },
-        {
-            name: "2_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
         }
+        
         
     ],
     this.bonusarray=[],

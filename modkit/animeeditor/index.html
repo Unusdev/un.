@@ -106,11 +106,7 @@ body {
 
 #sidePanel { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); overflow: hidden; }
 #sidePanelTabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; position: relative; }
-.tabPill {
-  position: absolute; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px 2px 0 0;
-  transition: transform 0.32s var(--ease-spring), width 0.32s var(--ease-spring);
-  pointer-events: none; width: 0;
-}
+.tabPill { position: absolute; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px 2px 0 0; transition: transform 0.32s var(--ease-spring), width 0.32s var(--ease-spring); pointer-events: none; width: 0; }
 .panelTab { flex: 1; text-align: center; padding: 11px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); cursor: pointer; border-bottom: 2px solid transparent; position: relative; z-index: 1; transition: color 0.2s var(--ease-out); }
 .panelTab:hover { color: var(--text); }
 .panelTab.active { color: var(--accent); border-bottom-color: var(--accent); }
@@ -243,6 +239,74 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
   100% { transform: scale(1); }
 }
 .iconPulse { animation: iconPulse 0.25s var(--ease-spring); }
+
+#filePickerOverlay {
+  position: fixed; inset: 0; background: rgba(10, 10, 11, 0);
+  display: none; align-items: flex-start; justify-content: center;
+  z-index: 1000; padding-top: 7vh;
+  transition: background 0.28s var(--ease-out);
+}
+#filePickerOverlay.open { display: flex; }
+#filePickerOverlay.open.visible { background: rgba(10, 10, 11, 0.55); }
+#filePickerCard {
+  width: 620px; max-width: 92vw; max-height: 76vh; display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 30px;
+  box-shadow: 0 30px 70px rgba(0,0,0,0.55);
+  transform-origin: top center;
+  transform: translateY(-70px) scale(0.92);
+  opacity: 0;
+  overflow: hidden;
+}
+#filePickerOverlay.open #filePickerCard {
+  animation: filePickerDrop 0.55s var(--ease-spring) forwards;
+}
+#filePickerOverlay.closing #filePickerCard {
+  animation: filePickerRaise 0.2s var(--ease-out) forwards;
+}
+@keyframes filePickerDrop {
+  0% { transform: translateY(-70px) scale(0.92); opacity: 0; }
+  55% { transform: translateY(14px) scale(1.015); opacity: 1; }
+  78% { transform: translateY(-6px) scale(0.995); }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes filePickerRaise {
+  0% { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(-36px) scale(0.95); opacity: 0; }
+}
+.filePickerHandle {
+  width: 44px; height: 5px; border-radius: 3px; background: var(--border);
+  margin: 12px auto 2px; flex-shrink: 0;
+}
+#filePickerHeader {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 22px 14px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+#filePickerHeader span { font-size: 13px; font-weight: 700; letter-spacing: 0.2px; }
+#filePickerBody { flex: 1; overflow-y: auto; padding: 20px 22px; }
+#filePickerGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 12px; }
+.filePickerItem {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  cursor: pointer; padding: 8px 4px; border-radius: 16px; border: 1px solid transparent;
+  transition: background 0.15s var(--ease-out), border-color 0.15s var(--ease-out), transform 0.15s var(--ease-spring);
+}
+.filePickerItem:hover { background: var(--accent-soft); border-color: var(--border); transform: translateY(-2px); }
+.filePickerThumb {
+  width: 82px; height: 82px; border-radius: 20px; background: var(--stage-bg);
+  border: 1px solid var(--border); overflow: hidden; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.filePickerThumb img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.filePickerThumb.audioIcon { font-size: 28px; color: var(--audio-color); }
+.filePickerName {
+  font-size: 10.5px; color: var(--text-dim); text-align: center; word-break: break-word; max-width: 92px; line-height: 1.3;
+}
+#filePicker404 { display: none; align-items: center; justify-content: center; height: 220px; text-align: center; }
+#filePicker404 span { font-size: 15px; color: var(--text-dim); font-weight: 600; }
+#filePickerFooter {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 22px; border-top: 1px solid var(--border); flex-shrink: 0;
+}
+#filePickerPath { font-size: 10px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -433,6 +497,24 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
 </div>
 
 <div id="statusBar">Ready.</div>
+
+<div id="filePickerOverlay">
+  <div id="filePickerCard">
+    <div class="filePickerHandle"></div>
+    <div id="filePickerHeader">
+      <span id="filePickerTitle">Sprite Sheets</span>
+      <button id="filePickerClose" class="iconbtn" title="Close">✕</button>
+    </div>
+    <div id="filePickerBody">
+      <div id="filePickerGrid"></div>
+      <div id="filePicker404"><span id="filePicker404Text">404: Your Version Doesn't Exist :(</span></div>
+    </div>
+    <div id="filePickerFooter">
+      <span id="filePickerPath"></span>
+      <button id="filePickerFallback">Open Finder Instead</button>
+    </div>
+  </div>
+</div>
 
 <script src="renderer.js"></script>
 </body>

@@ -8,8 +8,6 @@ let character = {
   width: 164,
   height: 380,
   headHeight: 223,
-  // Editor-only preview settings — never written to the exported JSON.
-  // Body defaults to Slot 2 (Width, 0) — confirmed correct for this sheet.
   bodyX: 164,
   bodyY: 0,
   hdSprite: false
@@ -65,7 +63,6 @@ const totalFramesInput = document.getElementById('totalFramesInput');
 const timelineZoomInput = document.getElementById('timelineZoomInput');
 const timelineZoomLabel = document.getElementById('timelineZoomLabel');
 
-// Body background + HD Sprite controls (editor-only, not exported).
 const bodyXInput = document.getElementById('bodyX');
 const bodyYInput = document.getElementById('bodyY');
 const hdSpriteInput = document.getElementById('hdSprite');
@@ -111,23 +108,27 @@ const audioVolumeInput = document.getElementById('audioVolume');
 const clearAudioBtn = document.getElementById('clearAudioBtn');
 const updateJsonBtn = document.getElementById('updateJsonBtn');
 
+const filePickerOverlay = document.getElementById('filePickerOverlay');
+const filePickerCard = document.getElementById('filePickerCard');
+const filePickerTitle = document.getElementById('filePickerTitle');
+const filePickerGrid = document.getElementById('filePickerGrid');
+const filePicker404 = document.getElementById('filePicker404');
+const filePicker404Text = document.getElementById('filePicker404Text');
+const filePickerPath = document.getElementById('filePickerPath');
+const filePickerClose = document.getElementById('filePickerClose');
+const filePickerFallback = document.getElementById('filePickerFallback');
+let filePickerMode = null;
+
 const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 const modKeyLabel = isMac ? 'Cmd' : 'Ctrl';
 
 function isModKey(e) { return e.ctrlKey || e.metaKey; }
 
-// Heads render shifted by a fixed (9, 27) — this bakes that correction into
-// every place a head gets drawn or exported, so the XY tab can just show
-// plain 0,0 and have it line up right. Applied on top of whatever the
-// keyframe's own offsetX/offsetY is — never stored, never shown in the UI.
 const HEAD_OFFSET_CORRECTION_X = 9;
 const HEAD_OFFSET_CORRECTION_Y = 27;
 
 function setStatus(msg) { statusBar.textContent = msg; }
 
-// HD Sprite scale factor. Sheet sampling (source AND the on-screen preview
-// canvas) is read at this multiple; everything stored in tracks/JSON stays
-// at 1x regardless, so toggling this never touches exported data.
 function getHdScale() {
   return hdSpriteInput.checked ? 2 : 1;
 }
@@ -232,7 +233,6 @@ function drawSheet() {
   sheetCtx.clearRect(0, 0, sheetCanvas.width, sheetCanvas.height);
   sheetCtx.drawImage(spriteImg, 0, 0);
   syncOverlaySize();
-  updateGridSummary();
   drawSliceOverlay();
 }
 
@@ -566,10 +566,6 @@ function paintCanvas(r) {
   const bodyX = Number(bodyXInput.value) || 0;
   const bodyY = Number(bodyYInput.value) || 0;
 
-  // Internal buffer resolution scales with HD for crisp sampling, but the
-  // on-screen (CSS) size stays pinned to the logical w/fullH always — so
-  // toggling HD Sprite never changes how big the preview looks or how far
-  // the mouse has to move to drag/animate the head.
   previewCanvas.width = w * hd;
   previewCanvas.height = fullH * hd;
   previewCanvas.style.width = w + 'px';
@@ -577,8 +573,6 @@ function paintCanvas(r) {
   previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
 
   if (spriteImg) {
-    // Body: a static, non-animated background layer sampled from a fixed
-    // point in the sheet, drawn full-height behind the head every frame.
     try {
       previewCtx.drawImage(
         spriteImg,
@@ -589,8 +583,6 @@ function paintCanvas(r) {
       console.error('Error rendering body background:', e);
     }
 
-    // Head: the animated crop, drawn on top of the body. Shifted by the
-    // fixed correction so 0,0 in the XY tab lines up right.
     try {
       previewCtx.drawImage(
         spriteImg,
@@ -700,7 +692,6 @@ function pulseIcon(el) {
 function selectKeyframe(track, idx, additive = false) {
   setActiveTrack(track);
   if (!additive) {
-
     const other = track === 'sprite' ? 'xy' : 'sprite';
     const otherSel = selFor(other);
     otherSel.indices = new Set();
@@ -1047,9 +1038,6 @@ previewCanvas.addEventListener('mousedown', (e) => {
   if (!spriteImg) return;
   let xySel = selFor('xy');
   if (xySel.primary < 0 || !tracks.xy[xySel.primary]) {
-    // Nothing explicitly selected — add (or reuse) an XY keyframe right at
-    // the playhead instead of quietly nudging whichever earlier keyframe
-    // currently drives this frame.
     const keys = tracks.xy;
     let idx = keys.findIndex(k => k.frame === playheadFrame);
     if (idx === -1) {
@@ -1068,9 +1056,6 @@ previewCanvas.addEventListener('mousedown', (e) => {
   const r = currentFieldValues();
   const p = previewToCanvasPixel(e);
 
-  // r.offsetX/offsetY are logical (1x) units; the canvas may render at hd
-  // scale, and the head itself is drawn shifted by the correction constant
-  // — bring the hit box into the same space as the actual drawn head.
   if (p.x < (r.offsetX + HEAD_OFFSET_CORRECTION_X) * hd || p.x > (r.offsetX + HEAD_OFFSET_CORRECTION_X + w) * hd
     || p.y < (r.offsetY + HEAD_OFFSET_CORRECTION_Y) * hd || p.y > (r.offsetY + HEAD_OFFSET_CORRECTION_Y + headH) * hd) return;
 
@@ -1214,13 +1199,158 @@ async function loadAudio(base64DataUrl) {
   }
 }
 
-document.getElementById('openAudioBtn').addEventListener('click', async () => {
+let filePickerClosing = false;
+
+function closeFilePicker() {
+  if (!filePickerOverlay.classList.contains('open') || filePickerClosing) return;
+  filePickerClosing = true;
+  filePickerMode = null;
+  filePickerOverlay.classList.remove('visible');
+  filePickerOverlay.classList.add('closing');
+
+  const finish = () => {
+    filePickerOverlay.classList.remove('open', 'closing');
+    filePickerCard.removeEventListener('animationend', finish);
+    filePickerClosing = false;
+  };
+  filePickerCard.addEventListener('animationend', finish);
+  setTimeout(finish, 260);
+}
+
+filePickerClose.addEventListener('click', closeFilePicker);
+filePickerOverlay.addEventListener('mousedown', (e) => {
+  if (e.target === filePickerOverlay) closeFilePicker();
+});
+
+filePickerFallback.addEventListener('click', async () => {
+  const mode = filePickerMode;
+  closeFilePicker();
+  if (mode === 'sprite') await runNativeSpriteOpen();
+  else if (mode === 'audio') await runNativeAudioOpen();
+});
+
+function applySpriteResult(result) {
+  spriteFilePath = result.filePath;
+  spriteImg = new Image();
+  spriteImg.onload = () => {
+    const baseName = spriteFilePath.split(/[\\/]/).pop() || '';
+    const isHdNamed = /-hd\.[a-z0-9]+$/i.test(baseName);
+    if (isHdNamed && !hdSpriteInput.checked) {
+      hdSpriteInput.checked = true;
+      character.hdSprite = true;
+    }
+    const slot2X = Number(frameWidthInput.value) || 164;
+    bodyXInput.value = slot2X;
+    bodyYInput.value = 0;
+    character.bodyX = slot2X;
+    character.bodyY = 0;
+    drawSheet();
+    renderFrameLibrary();
+    renderImageReplacerPreview();
+    drawPreviewFrame(playheadFrame);
+    runAutoDetect(true);
+    setStatus(`Sprite sheet loaded: ${spriteFilePath} (${spriteImg.naturalWidth}x${spriteImg.naturalHeight})`
+      + (isHdNamed ? ' — filename ends in "-hd", HD Sprite enabled automatically.' : ''));
+  };
+  spriteImg.onerror = () => setStatus('Could not decode that image — it may be corrupted or an unsupported format.');
+  spriteImg.src = result.base64;
+}
+
+async function runNativeSpriteOpen() {
+  const result = await window.electronAPI.openSprite();
+  if (!result) return;
+  if (result.error) { setStatus(result.error); return; }
+  applySpriteResult(result);
+}
+
+async function runNativeAudioOpen() {
   const result = await window.electronAPI.openAudio();
   if (!result) return;
   if (result.error) { setStatus(result.error); return; }
   audioFilePath = result.filePath;
   await loadAudio(result.base64);
-});
+}
+
+async function openFilePicker(mode) {
+  filePickerMode = mode;
+  filePickerTitle.textContent = mode === 'sprite' ? 'Sprite Sheets' : 'Audio Files';
+  filePickerGrid.innerHTML = '';
+  filePicker404Text.textContent = "404: Your Version Doesn't Exist :(";
+  filePicker404.style.display = 'none';
+  filePickerGrid.style.display = '';
+  filePickerPath.textContent = '';
+
+  filePickerOverlay.classList.remove('closing');
+  filePickerOverlay.classList.remove('visible');
+  filePickerOverlay.classList.add('open');
+  filePickerCard.style.animation = 'none';
+  void filePickerOverlay.offsetWidth;
+  filePickerCard.style.animation = '';
+  filePickerOverlay.classList.add('visible');
+
+  const result = mode === 'sprite'
+    ? await window.electronAPI.listSpriteAssets()
+    : await window.electronAPI.listAudioAssets();
+
+  if (filePickerMode !== mode) return;
+
+  if (!result || result.notFound) {
+    filePickerGrid.style.display = 'none';
+    filePicker404.style.display = 'flex';
+    return;
+  }
+
+  filePickerPath.textContent = result.versionDir || '';
+
+  if (!result.items || result.items.length === 0) {
+    filePickerGrid.style.display = 'none';
+    filePicker404Text.textContent = 'No files found here.';
+    filePicker404.style.display = 'flex';
+    return;
+  }
+
+  result.items.forEach(item => {
+    const cell = document.createElement('div');
+    cell.className = 'filePickerItem';
+
+    const thumb = document.createElement('div');
+    thumb.className = 'filePickerThumb';
+    if (mode === 'sprite' && item.thumb) {
+      const img = document.createElement('img');
+      img.src = item.thumb;
+      thumb.appendChild(img);
+    } else {
+      thumb.classList.add('audioIcon');
+      thumb.textContent = '♪';
+    }
+
+    const name = document.createElement('div');
+    name.className = 'filePickerName';
+    name.textContent = item.name;
+
+    cell.appendChild(thumb);
+    cell.appendChild(name);
+    cell.addEventListener('click', () => selectFilePickerItem(mode, item));
+    filePickerGrid.appendChild(cell);
+  });
+}
+
+async function selectFilePickerItem(mode, item) {
+  if (mode === 'sprite') {
+    const result = await window.electronAPI.readSpriteFile(item.filePath);
+    if (!result || result.error) { setStatus(result ? result.error : 'Could not read file.'); closeFilePicker(); return; }
+    applySpriteResult(result);
+  } else {
+    const result = await window.electronAPI.readAudioFile(item.filePath);
+    if (!result || result.error) { setStatus(result ? result.error : 'Could not read file.'); closeFilePicker(); return; }
+    audioFilePath = result.filePath;
+    await loadAudio(result.base64);
+  }
+  closeFilePicker();
+}
+
+document.getElementById('openSpriteBtn').addEventListener('click', () => openFilePicker('sprite'));
+document.getElementById('openAudioBtn').addEventListener('click', () => openFilePicker('audio'));
 
 clearAudioBtn.addEventListener('click', () => {
   if (audioEl) { audioEl.pause(); audioEl.src = ''; }
@@ -1280,10 +1410,6 @@ function selectLibraryFrame(idx) {
   drawSliceOverlay();
 }
 
-// Sets the Body Background (Character tab) from a Frame Library thumbnail's
-// sheet position. Library frames are stored in raw image-pixel space, so
-// this converts down to logical (1x) units the same way sprite placement
-// does, keeping Body X/Y consistent with the HD Sprite toggle.
 function setBodyFromLibraryFrame(idx) {
   const f = libraryFrames[idx];
   if (!f) return;
@@ -1378,10 +1504,6 @@ document.getElementById('clearLibraryBtn').addEventListener('click', () => {
   setStatus('Frame library cleared.');
 });
 
-// Library frames are stored in raw sheet-pixel space (whatever the loaded
-// image actually is). tracks.sprite / the exported JSON must stay in
-// logical (1x) units regardless of HD Sprite, so we divide by the HD
-// scale factor here before writing to the timeline.
 function placeLibraryFrameAtFrame(libIdx, targetFrame) {
   const f = libraryFrames[libIdx];
   if (!f) return;
@@ -1454,8 +1576,6 @@ laneSprite.addEventListener('drop', (e) => {
   laneSprite.classList.remove('dropTarget');
   const libIdx = Number(e.dataTransfer.getData('text/plain'));
   if (Number.isNaN(libIdx)) return;
-  // Target the selected sprite keyframe if there is one; otherwise land on
-  // the playhead — not wherever the drop happened to fall on the ruler.
   placeLibraryFrameOnActive(libIdx);
 });
 
@@ -1617,8 +1737,6 @@ sliceOverlayCanvas.addEventListener('dblclick', (e) => {
   }
 });
 
-// HD Sprite toggle — editor-only preview scaling. Re-render everything that
-// samples the sheet; never touches tracks/character export values.
 hdSpriteInput.addEventListener('change', () => {
   character.hdSprite = hdSpriteInput.checked;
   renderFrameLibrary();
@@ -1627,7 +1745,6 @@ hdSpriteInput.addEventListener('change', () => {
   setStatus(`HD Sprite ${hdSpriteInput.checked ? 'on' : 'off'}. Your exported file doesn't change either way.`);
 });
 
-// Body Background X/Y — editor-only static background layer.
 [bodyXInput, bodyYInput].forEach(inp => {
   inp.addEventListener('input', () => {
     character.bodyX = Number(bodyXInput.value) || 0;
@@ -1637,6 +1754,11 @@ hdSpriteInput.addEventListener('change', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (filePickerOverlay.classList.contains('open')) {
+    if (e.key === 'Escape') { e.preventDefault(); closeFilePicker(); }
+    return;
+  }
+
   const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
 
   if (e.code === 'Space' && !typing) {
@@ -1697,39 +1819,6 @@ document.querySelectorAll('.panelTab').forEach(tab => {
   tab.addEventListener('click', () => switchPanelTab(tab.dataset.tab));
 });
 
-document.getElementById('openSpriteBtn').addEventListener('click', async () => {
-  const result = await window.electronAPI.openSprite();
-  if (!result) return;
-  if (result.error) { setStatus(result.error); return; }
-  spriteFilePath = result.filePath;
-  spriteImg = new Image();
-  spriteImg.onload = () => {
-    // Auto-detect an "-hd" filename suffix (e.g. "lead-sprite-hd.webp") and
-    // flip HD Sprite on automatically, matching the original AnimPolo tool.
-    const baseName = spriteFilePath.split(/[\\/]/).pop() || '';
-    const isHdNamed = /-hd\.[a-z0-9]+$/i.test(baseName);
-    if (isHdNamed && !hdSpriteInput.checked) {
-      hdSpriteInput.checked = true;
-      character.hdSprite = true;
-    }
-    // Body Background defaults to Slot 2 (Width, 0) on every fresh sheet load.
-    const slot2X = Number(frameWidthInput.value) || 164;
-    bodyXInput.value = slot2X;
-    bodyYInput.value = 0;
-    character.bodyX = slot2X;
-    character.bodyY = 0;
-    drawSheet();
-    renderFrameLibrary();
-    renderImageReplacerPreview();
-    drawPreviewFrame(playheadFrame);
-    runAutoDetect(true);
-    setStatus(`Sprite sheet loaded: ${spriteFilePath} (${spriteImg.naturalWidth}x${spriteImg.naturalHeight})`
-      + (isHdNamed ? ' — filename ends in "-hd", HD Sprite enabled automatically.' : ''));
-  };
-  spriteImg.onerror = () => setStatus('Could not decode that image — it may be corrupted or an unsupported format.');
-  spriteImg.src = result.base64;
-});
-
 function importFromArrayFrame(arrayFrame) {
   const spriteKeys = [];
   const xyKeys = [];
@@ -1748,8 +1837,6 @@ function importFromArrayFrame(arrayFrame) {
       spriteKeys.push({ frame: i, x, y });
     }
     if (firstXy || ox !== prevOX || oy !== prevOY) {
-      // Subtract the correction back out — exported files have it baked
-      // in, but the editor always works in the clean, uncorrected numbers.
       xyKeys.push({
         frame: i,
         offsetX: ox - HEAD_OFFSET_CORRECTION_X,
@@ -1781,9 +1868,6 @@ document.getElementById('openJsonBtn').addEventListener('click', async () => {
     character.width = Number(json.width) || 164;
     character.height = Number(json.height) || 380;
     character.headHeight = Number(json.headHeight) || 223;
-    // Body Background / HD Sprite are editor-only and aren't part of the
-    // exported format, so reset them for the newly-opened character/sheet.
-    // Default to Slot 2 (Width, 0).
     character.bodyX = character.width;
     character.bodyY = 0;
     character.hdSprite = false;
@@ -1838,8 +1922,6 @@ function bakeArrayFrame() {
 
 function buildOutputJson() {
   syncCharacterFromInputs();
-  // Note: bodyX/bodyY/hdSprite are intentionally NOT included below.
-  // They're editor-only preview aids and were never part of this format.
   return {
     animeName: character.animeName,
     percentageMax: String(character.percentageMax),

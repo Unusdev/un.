@@ -7,4 +7,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   overwriteJson: (jsonData, filePath) => ipcRenderer.invoke('animeeditor:overwrite-json', jsonData, filePath),
   pickJsonPath: () => ipcRenderer.invoke('animeeditor:pick-json-path'),
   openAudio: () => ipcRenderer.invoke('animeeditor:open-audio'),
+  listSpriteAssets: () => ipcRenderer.invoke('animeeditor:list-sprite-assets'),
+  listAudioAssets: () => ipcRenderer.invoke('animeeditor:list-audio-assets'),
+  readSpriteFile: (filePath) => ipcRenderer.invoke('animeeditor:read-sprite-file', filePath),
+  readAudioFile: (filePath) => ipcRenderer.invoke('animeeditor:read-audio-file', filePath),
 });

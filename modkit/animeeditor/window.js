@@ -12,6 +12,46 @@ const AUDIO_MIME_BY_EXT = {
   flac: 'audio/flac',
 };
 
+const IMAGE_MIME_BY_EXT = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+};
+
+function findAppRoot() {
+  const candidates = [
+    path.join(__dirname, '..', '..', 'app'),
+    path.join(__dirname, '..', '..', '..', 'app'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return dir;
+  }
+  return candidates[0];
+}
+
+function findAssetVersionDir() {
+  const appRoot = findAppRoot();
+  if (!fs.existsSync(appRoot)) return null;
+  const entries = fs.readdirSync(appRoot, { withFileTypes: true });
+  const versionDirs = entries
+    .filter(e => e.isDirectory() && /^asset-v\d+$/i.test(e.name))
+    .map(e => ({ name: e.name, num: parseInt(e.name.match(/\d+/)[0], 10) }))
+    .sort((a, b) => b.num - a.num);
+  if (versionDirs.length === 0) return null;
+  return path.join(appRoot, versionDirs[0].name);
+}
+
+function readImageThumb(filePath) {
+  try {
+    const data = fs.readFileSync(filePath);
+    const ext = path.extname(filePath).slice(1).toLowerCase();
+    const mime = IMAGE_MIME_BY_EXT[ext] || 'image/png';
+    return `data:${mime};base64,${data.toString('base64')}`;
+  } catch (e) {
+    return null;
+  }
+}
+
 function registerAnimeEditor(ipcMain) {
   ipcMain.handle('animeeditor:open-sprite', async () => {
     const result = await dialog.showOpenDialog(editorWindow, {
@@ -91,6 +131,53 @@ function registerAnimeEditor(ipcMain) {
     });
     if (result.canceled || result.filePaths.length === 0) return null;
     const filePath = result.filePaths[0];
+    try {
+      const data = fs.readFileSync(filePath);
+      const ext = path.extname(filePath).slice(1).toLowerCase();
+      const mime = AUDIO_MIME_BY_EXT[ext] || 'audio/mpeg';
+      const base64 = `data:${mime};base64,${data.toString('base64')}`;
+      return { filePath, base64 };
+    } catch (e) {
+      return { error: 'Could not read audio file: ' + e.message };
+    }
+  });
+
+  ipcMain.handle('animeeditor:list-sprite-assets', async () => {
+    const versionDir = findAssetVersionDir();
+    if (!versionDir) return { notFound: true };
+    const animeDir = path.join(versionDir, 'anime');
+    if (!fs.existsSync(animeDir)) return { notFound: true };
+    const files = fs.readdirSync(animeDir).filter(f => /\.(png|jpe?g)$/i.test(f));
+    const items = files.sort().map(f => {
+      const filePath = path.join(animeDir, f);
+      return { name: f, filePath, thumb: readImageThumb(filePath) };
+    });
+    return { versionDir, items };
+  });
+
+  ipcMain.handle('animeeditor:list-audio-assets', async () => {
+    const versionDir = findAssetVersionDir();
+    if (!versionDir) return { notFound: true };
+    const audioDir = path.join(versionDir, 'sound', 'ogg');
+    if (!fs.existsSync(audioDir)) return { notFound: true };
+    const files = fs.readdirSync(audioDir).filter(f => /\.(mp3|wav|ogg|m4a|flac)$/i.test(f));
+    const items = files.sort().map(f => ({ name: f, filePath: path.join(audioDir, f) }));
+    return { versionDir, items };
+  });
+
+  ipcMain.handle('animeeditor:read-sprite-file', async (event, filePath) => {
+    try {
+      const data = fs.readFileSync(filePath);
+      const ext = path.extname(filePath).slice(1).toLowerCase();
+      const mime = IMAGE_MIME_BY_EXT[ext] || 'image/png';
+      const base64 = `data:${mime};base64,${data.toString('base64')}`;
+      return { filePath, base64 };
+    } catch (e) {
+      return { error: 'Could not read sprite sheet: ' + e.message };
+    }
+  });
+
+  ipcMain.handle('animeeditor:read-audio-file', async (event, filePath) => {
     try {
       const data = fs.readFileSync(filePath);
       const ext = path.extname(filePath).slice(1).toLowerCase();
