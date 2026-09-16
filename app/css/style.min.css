@@ -981,6 +981,16 @@ body.miniPlayer #lock-pause .bt .bck {
     background-color: #5f7e7b
 }
 
+#sp-select {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease-out;
+}
+#sp-select.iconsReady {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 #fade-home {
     position: absolute;
     top: 0;
@@ -7925,3 +7935,164 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
+
+/* --- Ported vicon/custom-icon system from RMB versions.xml loader --- */
+#sp-select .vicon {
+  position: relative;
+  display: inline-block;
+  width: 120px;
+  height: 150px;
+  margin: 10px;
+  cursor: pointer;
+}
+#sp-select .vicon .img {
+  width: 100%;
+  height: 0;
+  padding-bottom: 100%;
+  border-radius: 25%;
+  background-size: cover;
+}
+#sp-select #customicon {
+  width: 120px;
+  height: 120px;
+  border-radius: 25%;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: transform 0.2s ease-out;
+}
+#sp-select .vicon:hover #customicon {
+  transform: scale(1.05);
+}
+#sp-select #customIconName {
+  font-family: 'Allan', sans-serif;
+  font-size: 22px;
+  margin-top: 4px;
+  text-align: center;
+}
+#sp-select .vicon .bul {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: all 0.3s ease-out;
+}
+#sp-select .vicon.open .bul {
+  opacity: 1;
+  transform: scale(1);
+}
+#sp-select .vicon .bul .icn-svg {
+  width: 20px;
+  height: 20px;
+  fill: #fff;
+  margin: 6px;
+}
+#sp-select .vicon.locked-vicon {
+  pointer-events: none;
+  opacity: 0.5;
+}
+#sp-select .vicon.ignored {
+  pointer-events: none !important;
+}
+
+#sp-select {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease-out;
+}
+#sp-select.iconsReady {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* natural spring-pop reveal for version icons */
+#sp-select .vicon {
+  transform: translateY(30px) scale(0.85);
+  opacity: 0;
+  filter: blur(4px);
+  transition: transform 0.55s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              opacity 0.4s ease-out,
+              filter 0.4s ease-out;
+}
+#sp-select.iconsReady .vicon {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  filter: blur(0);
+}
+#sp-select.iconsReady .vicon:nth-child(1) { transition-delay: 0.10s; }
+#sp-select.iconsReady .vicon:nth-child(2) { transition-delay: 0.16s; }
+#sp-select.iconsReady .vicon:nth-child(3) { transition-delay: 0.22s; }
+#sp-select.iconsReady .vicon:nth-child(4) { transition-delay: 0.28s; }
+#sp-select.iconsReady .vicon:nth-child(5) { transition-delay: 0.34s; }
+#sp-select.iconsReady .vicon:nth-child(6) { transition-delay: 0.40s; }
+#sp-select.iconsReady .vicon:nth-child(7) { transition-delay: 0.46s; }
+#sp-select.iconsReady .vicon:nth-child(8) { transition-delay: 0.52s; }
+
+/* subtle hover lift once revealed, feels alive rather than static */
+#sp-select.iconsReady .vicon:hover {
+  transform: translateY(-4px) scale(1.03);
+  transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+#sp-select.iconsReady .vicon:active {
+  transform: translateY(-1px) scale(0.98);
+  transition: transform 0.1s ease-out;
+}
+
+/* --- Ported picto row layout (pictoline) --- */
+#game #box-bottom #box-picto {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+#game #box-bottom #box-picto .pictoline {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 95%;
+  gap: 12px;
+}
+#game #box-bottom #box-picto .pictoline.top {
+  margin: 0;
+}
+#game #box-bottom #box-picto .pictoline.bot {
+  margin: 0;
+}
+#game #box-bottom #box-picto .picto {
+  position: absolute; /* JS calculates exact top/left per picto - flex was wrong approach */
+}
+#game #box-bottom #box-picto {
+  display: block; /* revert flex since JS handles positioning directly */
+}
+#game #box-bottom #box-picto .pictoline {
+  position: static;
+  display: block;
+  width: auto;
+}
+
+/* --- Picto sprite sheet position mapping (ported from RMB, matching sprite dims) --- */
+#game #box-bottom #box-picto .picto#picto0 .scale { background-position: calc((100% / 19) * 0) 0; }
+#game #box-bottom #box-picto .picto#picto1 .scale { background-position: calc((100% / 19) * 1) 0; }
+#game #box-bottom #box-picto .picto#picto2 .scale { background-position: calc((100% / 19) * 2) 0; }
+#game #box-bottom #box-picto .picto#picto3 .scale { background-position: calc((100% / 19) * 3) 0; }
+#game #box-bottom #box-picto .picto#picto4 .scale { background-position: calc((100% / 19) * 4) 0; }
+#game #box-bottom #box-picto .picto#picto5 .scale { background-position: calc((100% / 19) * 5) 0; }
+#game #box-bottom #box-picto .picto#picto6 .scale { background-position: calc((100% / 19) * 6) 0; }
+#game #box-bottom #box-picto .picto#picto7 .scale { background-position: calc((100% / 19) * 7) 0; }
+#game #box-bottom #box-picto .picto#picto8 .scale { background-position: calc((100% / 19) * 8) 0; }
+#game #box-bottom #box-picto .picto#picto9 .scale { background-position: calc((100% / 19) * 9) 0; }
+#game #box-bottom #box-picto .picto#picto10 .scale { background-position: calc((100% / 19) * 10) 0; }
+#game #box-bottom #box-picto .picto#picto11 .scale { background-position: calc((100% / 19) * 11) 0; }
+#game #box-bottom #box-picto .picto#picto12 .scale { background-position: calc((100% / 19) * 12) 0; }
+#game #box-bottom #box-picto .picto#picto13 .scale { background-position: calc((100% / 19) * 13) 0; }
+#game #box-bottom #box-picto .picto#picto14 .scale { background-position: calc((100% / 19) * 14) 0; }
+#game #box-bottom #box-picto .picto#picto15 .scale { background-position: calc((100% / 19) * 15) 0; }
+#game #box-bottom #box-picto .picto#picto16 .scale { background-position: calc((100% / 19) * 16) 0; }
+#game #box-bottom #box-picto .picto#picto17 .scale { background-position: calc((100% / 19) * 17) 0; }
+#game #box-bottom #box-picto .picto#picto18 .scale { background-position: calc((100% / 19) * 18) 0; }
+#game #box-bottom #box-picto .picto#picto19 .scale { background-position: calc((100% / 19) * 19) 0; }
