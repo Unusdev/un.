@@ -153,12 +153,13 @@ function loadColors() {
 }
 
 const fontSelect = document.getElementById('fontSelect');
-const applyFontBtn = document.getElementById('applyFontBtn');
 const removeFontBtn = document.getElementById('removeFontBtn');
 const fontStatus = document.getElementById('fontStatus');
 const fontNameInput = document.getElementById('fontNameInput');
 const addFontBtn = document.getElementById('addFontBtn');
 const addFontStatus = document.getElementById('addFontStatus');
+
+let fontOptionsCache = [];
 
 async function loadFontInfo() {
   const res = await window.unconfig.getFontInfo();
@@ -166,6 +167,8 @@ async function loadFontInfo() {
     setStatus(fontStatus, res.error || 'Could not load fonts.', 'err');
     return;
   }
+  fontOptionsCache = res.options;
+
   fontSelect.innerHTML = '';
   for (const opt of res.options) {
     const el = document.createElement('option');
@@ -174,11 +177,23 @@ async function loadFontInfo() {
     fontSelect.appendChild(el);
   }
   fontSelect.value = res.active;
+
+  const viconFontEl = document.getElementById('viconFont');
+  if (viconFontEl) {
+    viconFontEl.innerHTML = '';
+    for (const opt of res.options) {
+      if (opt.family === 'System Default') continue;
+      const el = document.createElement('option');
+      el.value = opt.family;
+      el.textContent = opt.custom ? `${opt.family} (custom)` : opt.family;
+      viconFontEl.appendChild(el);
+    }
+  }
 }
 
-applyFontBtn.addEventListener('click', async () => {
-  setStatus(fontStatus, '');
-  applyFontBtn.disabled = true;
+fontSelect.addEventListener('change', async () => {
+  setStatus(fontStatus, 'Saving\u2026');
+  fontSelect.disabled = true;
   try {
     const res = await window.unconfig.setFontFamily(fontSelect.value);
     if (res.ok) {
@@ -187,7 +202,7 @@ applyFontBtn.addEventListener('click', async () => {
       setStatus(fontStatus, res.error || 'Failed to set font.', 'err');
     }
   } finally {
-    applyFontBtn.disabled = false;
+    fontSelect.disabled = false;
   }
 });
 
@@ -351,6 +366,132 @@ removeCreditsImageBtn.addEventListener('click', async () => {
 
 refreshMusicInfo();
 loadColors();
-loadFontInfo();
+loadFontInfo().then(() => loadVersionIcons());
 loadLangText();
 loadCredits();
+// ---------------------------------------------------------------
+// Version icons
+// ---------------------------------------------------------------
+
+const viconSelect = document.getElementById('viconSelect');
+const viconName = document.getElementById('viconName');
+const viconColorPicker = document.getElementById('viconColorPicker');
+const viconColorHex = document.getElementById('viconColorHex');
+const viconColorSwatch = document.getElementById('viconColorSwatch');
+const viconTextColorPicker = document.getElementById('viconTextColorPicker');
+const viconTextColorHex = document.getElementById('viconTextColorHex');
+const viconTextColorSwatch = document.getElementById('viconTextColorSwatch');
+const viconFont = document.getElementById('viconFont');
+const viconTextSize = document.getElementById('viconTextSize');
+const viconOutlineColorPicker = document.getElementById('viconOutlineColorPicker');
+const viconOutlineColorHex = document.getElementById('viconOutlineColorHex');
+const viconOutlineColorSwatch = document.getElementById('viconOutlineColorSwatch');
+const viconOutlineWidth = document.getElementById('viconOutlineWidth');
+const applyViconBtn = document.getElementById('applyViconBtn');
+const viconStatus = document.getElementById('viconStatus');
+
+let versionIcons = [];
+
+function wireHexPair(picker, hexInput, swatch) {
+  function applyHex(hex) {
+    const norm = to6Digit(hex).toLowerCase();
+    picker.value = norm;
+    hexInput.value = hex.replace('#', '').toUpperCase();
+    swatch.style.background = norm;
+    hexInput.classList.remove('invalid');
+  }
+  picker.addEventListener('input', () => applyHex(picker.value));
+  hexInput.addEventListener('input', () => {
+    const raw = hexInput.value.trim();
+    const hex = raw.startsWith('#') ? raw : `#${raw}`;
+    if (HEX_RE.test(hex)) {
+      hexInput.classList.remove('invalid');
+      picker.value = to6Digit(hex).toLowerCase();
+      swatch.style.background = to6Digit(hex).toLowerCase();
+    } else {
+      hexInput.classList.add('invalid');
+    }
+  });
+  return applyHex;
+}
+
+const applyViconColor = wireHexPair(viconColorPicker, viconColorHex, viconColorSwatch);
+const applyViconTextColor = wireHexPair(viconTextColorPicker, viconTextColorHex, viconTextColorSwatch);
+const applyViconOutlineColor = wireHexPair(viconOutlineColorPicker, viconOutlineColorHex, viconOutlineColorSwatch);
+
+function populateViconFields(icon) {
+  viconName.value = icon.name || '';
+  applyViconColor(icon.color || '#666666');
+  applyViconTextColor(icon.textColor || '#ffffff');
+  viconFont.value = icon.textFont || 'Raleway';
+  viconTextSize.value = icon.textSize || '13';
+  applyViconOutlineColor(icon.outlineColor || '#000000');
+  viconOutlineWidth.value = icon.outlineWidth || '0';
+}
+
+async function loadVersionIcons() {
+  const res = await window.unconfig.getVersionIcons();
+  if (!res.ok) {
+    setStatus(viconStatus, res.error || 'Could not load version icons.', 'err');
+    return;
+  }
+  versionIcons = res.icons;
+  viconSelect.innerHTML = '';
+  for (const icon of versionIcons) {
+    const el = document.createElement('option');
+    el.value = icon.id;
+    el.textContent = icon.name || `Version ${icon.id}`;
+    viconSelect.appendChild(el);
+  }
+  if (versionIcons.length) {
+    viconSelect.value = versionIcons[0].id;
+    populateViconFields(versionIcons[0]);
+  }
+}
+
+viconSelect.addEventListener('change', () => {
+  const icon = versionIcons.find((v) => String(v.id) === viconSelect.value);
+  if (icon) populateViconFields(icon);
+  setStatus(viconStatus, '');
+});
+
+applyViconBtn.addEventListener('click', async () => {
+  const id = viconSelect.value;
+  const colorHex = viconColorHex.value.trim();
+  const textColorHex = viconTextColorHex.value.trim();
+  const outlineColorHex = viconOutlineColorHex.value.trim();
+
+  const color = colorHex.startsWith('#') ? colorHex : `#${colorHex}`;
+  const textColor = textColorHex.startsWith('#') ? textColorHex : `#${textColorHex}`;
+  const outlineColor = outlineColorHex.startsWith('#') ? outlineColorHex : `#${outlineColorHex}`;
+
+  if (![color, textColor, outlineColor].every((h) => HEX_RE.test(h))) {
+    setStatus(viconStatus, 'One of the colors is not a valid hex value.', 'err');
+    return;
+  }
+
+  setStatus(viconStatus, '');
+  applyViconBtn.disabled = true;
+  try {
+    const res = await window.unconfig.setVersionIcon(id, {
+      name: viconName.value,
+      color: to6Digit(color),
+      textColor: to6Digit(textColor),
+      textFont: viconFont.value || 'Raleway',
+      textSize: viconTextSize.value || '13',
+      outlineColor: to6Digit(outlineColor),
+      outlineWidth: viconOutlineWidth.value || '0',
+    });
+    if (res.ok) {
+      versionIcons = res.icons;
+      setStatus(viconStatus, 'Saved · restart Incredibox to see it.', 'ok');
+      const opt = viconSelect.querySelector(`option[value="${id}"]`);
+      if (opt) opt.textContent = viconName.value || `Version ${id}`;
+    } else {
+      setStatus(viconStatus, res.error || 'Failed to save.', 'err');
+    }
+  } finally {
+    applyViconBtn.disabled = false;
+  }
+});
+

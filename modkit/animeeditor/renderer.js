@@ -1289,8 +1289,8 @@ async function openFilePicker(mode) {
   filePickerOverlay.classList.add('visible');
 
   const result = mode === 'sprite'
-    ? await window.electronAPI.listSpriteAssets()
-    : await window.electronAPI.listAudioAssets();
+    ? await window.electronAPI.listSpriteAssets(selectedVersionDir)
+    : await window.electronAPI.listAudioAssets(selectedVersionDir);
 
   if (filePickerMode !== mode) return;
 
@@ -2074,3 +2074,47 @@ renderFrameLibrary();
 refreshSelectionUI();
 refreshUpdateJsonBtn();
 positionSidePanelPill();
+// ---------------------------------------------------------------
+// Version switcher (asset-v1, asset-v2, ...)
+// ---------------------------------------------------------------
+
+let selectedVersionDir = null;
+const versionSelect = document.getElementById('versionSelect');
+
+async function loadVersionList() {
+  const res = await window.electronAPI.listVersions();
+  if (!res || res.notFound || !res.versions || !res.versions.length) {
+    versionSelect.innerHTML = '<option value="">(none found)</option>';
+    versionSelect.disabled = true;
+    return;
+  }
+  versionSelect.disabled = false;
+  versionSelect.innerHTML = '';
+  res.versions.forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.dir;
+    opt.textContent = v.name;
+    versionSelect.appendChild(opt);
+  });
+  selectedVersionDir = res.defaultDir || res.versions[res.versions.length - 1].dir;
+  versionSelect.value = selectedVersionDir;
+}
+
+async function applyTotalFrameFromVersion(versionDir) {
+  const res = await window.electronAPI.getVersionTotalFrame(versionDir);
+  if (res && !res.notFound && Number.isFinite(res.totalFrame) && res.totalFrame > 0) {
+    totalFrames = res.totalFrame;
+    totalFramesInput.value = totalFrames;
+    renderTimeline();
+    setStatus(`Switched to ${versionDir.split(/[\\/]/).pop()} — Total Frames auto-set to ${totalFrames} from its app.js.`);
+  }
+}
+
+versionSelect.addEventListener('change', async () => {
+  selectedVersionDir = versionSelect.value;
+  await applyTotalFrameFromVersion(selectedVersionDir);
+});
+
+loadVersionList().then(() => {
+  if (selectedVersionDir) applyTotalFrameFromVersion(selectedVersionDir);
+});

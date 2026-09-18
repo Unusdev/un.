@@ -124,7 +124,7 @@ function slugify(input) {
 function loadAppJsObject(versionId) {
   const appJsPath = resolveVersionPath(versionId, 'app.js');
   const src = fs.readFileSync(appJsPath, 'utf8');
-  const sandbox = { Math, console: { log() {}, warn() {}, error() {} } };
+  const sandbox = { Math, console: { log() { }, warn() { }, error() { } } };
   vm.createContext(sandbox);
   new vm.Script(src, { filename: 'app.js' }).runInContext(sandbox, { timeout: 2000 });
   if (!sandbox.app) throw new Error('app.js did not define a global `app`');
@@ -426,6 +426,7 @@ const CONFIG_FIELD_SPECS = {
   col2: { type: 'hexcolor' },
   col3: { type: 'hexcolor' },
   col4: { type: 'hexcolor' },
+  pictoRows: { type: 'intarray' },
 };
 
 function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
@@ -494,6 +495,9 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
           col4: ensureHashHex(app.col4),
           nbBeatsActual: (app.animearray || []).length,
           nbBonusesActual: (app.bonusarray || []).length,
+          pictoRows: Array.isArray(app.pictoRows) && app.pictoRows.length
+            ? app.pictoRows
+            : [app.pictoRowMax || 10],
         },
         polos,
         bonuses,
@@ -570,7 +574,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
         }
       } catch (err) {
         for (const [from, to] of done.reverse()) {
-          try { fs.renameSync(to, from); } catch {}
+          try { fs.renameSync(to, from); } catch { }
         }
         throw err;
       }
@@ -582,7 +586,7 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
 
       if (globalCount !== 1) {
         for (const [from, to] of done.reverse()) {
-          try { fs.renameSync(to, from); } catch {}
+          try { fs.renameSync(to, from); } catch { }
         }
         return { ok: false, error: `Expected exactly one "${oldName}" entry in app.js, found ${globalCount}. Files were not renamed.` };
       }
@@ -698,17 +702,42 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
         if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return { ok: false, error: 'Expected a hex color like #E1AFD2.' };
         normalized = hex;
         literal = JSON.stringify(hex);
+      } else if (spec.type === 'intarray') {
+        const arr = Array.isArray(value) ? value : JSON.parse(value);
+        if (!Array.isArray(arr) || !arr.length || !arr.every(n => Number.isInteger(n) && n > 0)) {
+          return { ok: false, error: 'Expected a list of positive whole numbers.' };
+        }
+        normalized = arr;
+        literal = `[${arr.join(', ')}]`;
       } else {
         return { ok: false, error: 'Unsupported field type.' };
       }
+
 
       const appJsPath = resolveVersionPath(versionId, 'app.js');
       const src = fs.readFileSync(appJsPath, 'utf8');
 
       const span = findAssignmentValueSpan(src, field);
-      if (!span) return { ok: false, error: `Couldn't find "this.${field}" in app.js.` };
-
-      const patched = src.slice(0, span.valueStart) + literal + src.slice(span.valueEnd);
+      let patched;
+      if (!span) {
+        // Field doesn't exist yet — insert a new "this.<field> = <literal>," line
+        // right after "this.pictoRowMax = ...," if present, otherwise right after
+        // the opening "var app=new function(){" so it's always inside the constructor.
+        const anchorRe = /this\.pictoRowMax\s*=\s*[^,;]+[,;]/;
+        const anchorMatch = src.match(anchorRe);
+        if (anchorMatch) {
+          const insertAt = anchorMatch.index + anchorMatch[0].length;
+          patched = src.slice(0, insertAt) + `\n    this.${field}=${literal},` + src.slice(insertAt);
+        } else {
+          const ctorRe = /var\s+app\s*=\s*new\s+function\s*\(\)\s*\{/;
+          const ctorMatch = src.match(ctorRe);
+          if (!ctorMatch) return { ok: false, error: `Couldn't find "this.${field}" in app.js, and no insertion point was found.` };
+          const insertAt = ctorMatch.index + ctorMatch[0].length;
+          patched = src.slice(0, insertAt) + `\n    this.${field}=${literal},` + src.slice(insertAt);
+        }
+      } else {
+        patched = src.slice(0, span.valueStart) + literal + src.slice(span.valueEnd);
+      }
       fs.writeFileSync(appJsPath, patched, 'utf8');
 
       return { ok: true, value: normalized };

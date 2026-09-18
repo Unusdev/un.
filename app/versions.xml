@@ -1,6 +1,5 @@
 <icons>
   <line>
-    <icon name="Template" ID="1" color="#666" locked="false" customIcon="asset-v1/icon.png"></icon>
+    <icon name="Template" ID="1" color="#9E9E9E" textColor="#FFFFFF" textFont="Raleway" textSize="20" outlineColor="#000000" outlineWidth="1" locked="false" customIcon="asset-v1/icon.png"></icon>
   </line>
-    <icon name="Template" ID="2" color="#4234" locked="false" customIcon="asset-v2/icon.png"></icon>
 </icons>

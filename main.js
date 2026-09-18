@@ -66,7 +66,7 @@ function createWindow() {
     path.join(__dirname, "app", "index.html")
   );
 
-  mainWindow.webContents.openDevTools();
+  // mainWindow.webContents.openDevTools();
 
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
@@ -213,6 +213,7 @@ app.whenReady().then(() => {
     langFile: path.join(appRoot, "lang", "en-US.json"),
     creditsFile: path.join(appRoot, "mod-credits", "credits.xml"),
     fontDir: path.join(appRoot, "font"),
+    versionsFile: path.join(appRoot, "versions.xml"),
   });
 
   registerDesktop(ipcMain, {

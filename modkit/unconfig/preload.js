@@ -22,4 +22,7 @@ contextBridge.exposeInMainWorld('unconfig', {
   setFontFamily: (family) => ipcRenderer.invoke('unconfig:set-font-family', { family }),
   addFontFile: (familyName) => ipcRenderer.invoke('unconfig:add-font-file', { familyName }),
   removeFont: (family) => ipcRenderer.invoke('unconfig:remove-font', { family }),
+
+  getVersionIcons: () => ipcRenderer.invoke('unconfig:get-version-icons'),
+  setVersionIcon: (id, updates) => ipcRenderer.invoke('unconfig:set-version-icon', { id, updates }),
 });

@@ -29,16 +29,31 @@ function findAppRoot() {
   return candidates[0];
 }
 
-function findAssetVersionDir() {
+function listAssetVersionDirs() {
   const appRoot = findAppRoot();
-  if (!fs.existsSync(appRoot)) return null;
+  if (!fs.existsSync(appRoot)) return [];
   const entries = fs.readdirSync(appRoot, { withFileTypes: true });
-  const versionDirs = entries
+  return entries
     .filter(e => e.isDirectory() && /^asset-v\d+$/i.test(e.name))
-    .map(e => ({ name: e.name, num: parseInt(e.name.match(/\d+/)[0], 10) }))
-    .sort((a, b) => b.num - a.num);
+    .map(e => ({ name: e.name, num: parseInt(e.name.match(/\d+/)[0], 10), dir: path.join(appRoot, e.name) }))
+    .sort((a, b) => a.num - b.num);
+}
+
+function findAssetVersionDir() {
+  const versionDirs = listAssetVersionDirs().sort((a, b) => b.num - a.num);
   if (versionDirs.length === 0) return null;
-  return path.join(appRoot, versionDirs[0].name);
+  return versionDirs[0].dir;
+}
+
+function readTotalFrameFromVersion(versionDir) {
+  try {
+    const appJsPath = path.join(versionDir, 'app.js');
+    const src = fs.readFileSync(appJsPath, 'utf8');
+    const m = src.match(/this\.totalframe\s*=\s*(\d+)/);
+    return m ? parseInt(m[1], 10) : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 function readImageThumb(filePath) {
@@ -142,8 +157,21 @@ function registerAnimeEditor(ipcMain) {
     }
   });
 
-  ipcMain.handle('animeeditor:list-sprite-assets', async () => {
-    const versionDir = findAssetVersionDir();
+  ipcMain.handle('animeeditor:list-versions', async () => {
+    const versions = listAssetVersionDirs();
+    if (!versions.length) return { notFound: true };
+    return { versions: versions.map(v => ({ name: v.name, dir: v.dir })), defaultDir: versions[versions.length - 1].dir };
+  });
+
+  ipcMain.handle('animeeditor:get-version-total-frame', async (event, versionDir) => {
+    if (!versionDir) return { notFound: true };
+    const totalFrame = readTotalFrameFromVersion(versionDir);
+    if (totalFrame === null) return { notFound: true };
+    return { totalFrame };
+  });
+
+  ipcMain.handle('animeeditor:list-sprite-assets', async (event, versionDir) => {
+    versionDir = versionDir || findAssetVersionDir();
     if (!versionDir) return { notFound: true };
     const animeDir = path.join(versionDir, 'anime');
     if (!fs.existsSync(animeDir)) return { notFound: true };
@@ -155,8 +183,8 @@ function registerAnimeEditor(ipcMain) {
     return { versionDir, items };
   });
 
-  ipcMain.handle('animeeditor:list-audio-assets', async () => {
-    const versionDir = findAssetVersionDir();
+  ipcMain.handle('animeeditor:list-audio-assets', async (event, versionDir) => {
+    versionDir = versionDir || findAssetVersionDir();
     if (!versionDir) return { notFound: true };
     const audioDir = path.join(versionDir, 'sound', 'ogg');
     if (!fs.existsSync(audioDir)) return { notFound: true };

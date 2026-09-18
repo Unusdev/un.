@@ -627,7 +627,7 @@ const CONFIG_COLOR_FIELDS = [
 ];
 
 async function openConfig() {
-  if (!state.versionDetail) await loadVersionDetail();
+  await loadVersionDetail();
   if (!state.versionDetail) {
     alert("Couldn't read this version's app.js. Check that it's valid JavaScript.");
     return;
@@ -658,6 +658,8 @@ function renderConfigScreen() {
   renderBeatsRow(els.configRosterFields, meta.nbBeatsActual);
 
   renderBonusSection(els.configBonusFields, meta);
+
+  renderPictoRowsSection(els.configRosterFields, meta);
 }
 
 function renderBeatsRow(container, count) {
@@ -785,6 +787,99 @@ async function renderBonusSection(container, meta) {
     { key: 'nbloopbonus', label: 'Loops Before It Ends', hint: 'This calculates how long the bonus would be by using the runtime, for example if the looptime is 5 seconds and you set it to 3, it multiplies it and gives the bonus runtime to 15 seconds! ', type: 'number', min: 1, max: 3 },
     freshMeta.nbloopbonus
   );
+}
+
+function renderPictoRowsSection(container, meta) {
+  const totalBeats = meta.nbBeatsActual;
+  let rows = Array.isArray(meta.pictoRows) && meta.pictoRows.length ? meta.pictoRows.slice() : [Math.min(10, totalBeats)];
+
+  const wrap = document.createElement('div');
+  wrap.className = 'editor-card editor-card-wide';
+  wrap.innerHTML = `
+    <h3>Picto Rows</h3>
+    <div class="picto-rows-list"></div>
+    <div class="beats-btn-row">
+      <button class="btn btn-ghost picto-row-add-btn">Add Row</button>
+      <button class="btn btn-ghost picto-row-remove-btn">Remove Row</button>
+    </div>
+    <div class="picto-rows-preview"></div>
+    <span class="status"></span>
+    <button class="btn btn-primary picto-row-save-btn" style="margin-top:10px;">Save</button>
+  `;
+  container.appendChild(wrap);
+
+  const listEl = wrap.querySelector('.picto-rows-list');
+  const previewEl = wrap.querySelector('.picto-rows-preview');
+  const statusEl = wrap.querySelector('.status');
+
+  function renderRowsList() {
+    listEl.innerHTML = '';
+    rows.forEach((count, i) => {
+      const row = document.createElement('div');
+      row.className = 'picto-row-item';
+      row.innerHTML = `
+        <span class="picto-row-label">Row ${i + 1}</span>
+        <input type="number" class="config-input picto-row-input" min="1" value="${count}">
+        <span class="picto-row-beats-hint">beats</span>
+      `;
+      listEl.appendChild(row);
+      row.querySelector('.picto-row-input').addEventListener('change', (e) => {
+        rows[i] = Math.max(1, Math.round(Number(e.target.value)) || 1);
+        e.target.value = rows[i];
+        renderPreview();
+      });
+    });
+    wrap.querySelector('.picto-row-remove-btn').disabled = rows.length <= 1;
+  }
+
+  function renderPreview() {
+    previewEl.innerHTML = '';
+    let cursor = 0;
+    rows.forEach((count) => {
+      const rowDiv = document.createElement('div');
+      rowDiv.className = 'picto-preview-row';
+      for (let i = 0; i < count; i++, cursor++) {
+        const dot = document.createElement('span');
+        dot.className = 'picto-preview-dot' + (cursor >= totalBeats ? ' overflow' : '');
+        rowDiv.appendChild(dot);
+      }
+      previewEl.appendChild(rowDiv);
+    });
+    if (cursor < totalBeats) {
+      const rowDiv = document.createElement('div');
+      rowDiv.className = 'picto-preview-row unassigned';
+      for (let i = cursor; i < totalBeats; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'picto-preview-dot unassigned';
+        rowDiv.appendChild(dot);
+      }
+      previewEl.appendChild(rowDiv);
+    }
+    const assigned = rows.reduce((a, b) => a + b, 0);
+    setStatus(statusEl,
+      assigned === totalBeats ? `All ${totalBeats} beats assigned \u2713`
+      : assigned < totalBeats ? `${totalBeats - assigned} beat(s) will overflow into an extra row.`
+      : `Assigned ${assigned - totalBeats} more than exist (${totalBeats} total).`,
+      assigned === totalBeats ? 'ok' : null
+    );
+  }
+
+  wrap.querySelector('.picto-row-add-btn').addEventListener('click', () => {
+    rows.push(1);
+    renderRowsList(); renderPreview();
+  });
+  wrap.querySelector('.picto-row-remove-btn').addEventListener('click', () => {
+    if (rows.length > 1) { rows.pop(); renderRowsList(); renderPreview(); }
+  });
+  wrap.querySelector('.picto-row-save-btn').addEventListener('click', async () => {
+    setStatus(statusEl, 'Saving\u2026');
+    const res = await window.versionmaker.setConfigField(state.selectedVersion.id, 'pictoRows', rows);
+    if (res.ok) { setStatus(statusEl, 'Saved \u2713', 'ok'); meta.pictoRows = res.value; }
+    else setStatus(statusEl, res.error || 'Failed to save.', 'err');
+  });
+
+  renderRowsList();
+  renderPreview();
 }
 
 function renderBonusFileCard(container, b) {

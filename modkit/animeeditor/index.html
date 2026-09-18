@@ -189,9 +189,10 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
 #audioFileLabel { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #timelineZoomLabel { font-size: 11px; color: var(--text-dim); width: 36px; }
 
-#timelineWrap { flex: 1; overflow: auto; position: relative; }
+#timelineWrap { flex: 1; overflow: auto; position: relative; user-select: none; -webkit-user-select: none; }
+#timelineRuler, .trackLane, .trackLabel { user-select: none; -webkit-user-select: none; }
 #rulerRow { position: sticky; top: 0; z-index: 3; background: var(--panel); }
-#timelineRuler { flex: 1; height: 20px; position: relative; border-bottom: 1px solid var(--border); background: var(--panel-alt); }
+#timelineRuler { flex: 0 0 auto; height: 20px; position: relative; border-bottom: 1px solid var(--border); background: var(--panel-alt); }
 .trackRow { display: flex; }
 .trackLabel { width: 90px; font-size: 11px; font-weight: 600; padding: 8px 8px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); position: sticky; left: 0; z-index: 2; }
 .trackLabel.sprite { color: var(--sprite-color); cursor: pointer; transition: background 0.15s var(--ease-out); }
@@ -318,6 +319,8 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
   <button id="updateJsonBtn" disabled>Update JSON</button>
   <button id="replaceJsonBtn">Replace JSON...</button>
   <div class="spacer"></div>
+  <label style="font-size:12px; color:var(--text-dim);">Version</label>
+  <select id="versionSelect" class="selectInput" style="width:120px;"></select>
   <button id="openSpriteBtn">Open Sprite Sheet</button>
   <button id="openAudioBtn">Open Audio</button>
 </div>

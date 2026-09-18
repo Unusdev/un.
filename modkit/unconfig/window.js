@@ -172,9 +172,10 @@ function registerUnconfig(ipcMain, options = {}) {
   const langFile = options.langFile;
   const creditsFile = options.creditsFile;
   const fontDir = options.fontDir;
+  const versionsFile = options.versionsFile;
 
-  if (!sndDir || !cssFile || !langFile || !creditsFile || !fontDir) {
-    throw new Error('registerUnconfig requires { sndDir, cssFile, langFile, creditsFile, fontDir } in options');
+  if (!sndDir || !cssFile || !langFile || !creditsFile || !fontDir || !versionsFile) {
+    throw new Error('registerUnconfig requires { sndDir, cssFile, langFile, creditsFile, fontDir, versionsFile } in options');
   }
 
   const musicFile = path.join(sndDir, 'menumusic.mp3');
@@ -610,6 +611,109 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: false, error: String(err) };
     }
   });
+
+  // ---------------------------------------------------------------
+  // Version icons (versions.xml)
+  // ---------------------------------------------------------------
+
+  ipcMain.handle('unconfig:get-version-icons', () => {
+    try {
+      const icons = parseVersionIcons(versionsFile);
+      return { ok: true, icons };
+    } catch (err) {
+      console.error('[unconfig] failed to read version icons:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-version-icon', (event, { id, updates } = {}) => {
+    if (id === undefined) return { ok: false, error: 'No icon ID given.' };
+    updates = updates || {};
+    try {
+      if (updates.color && !HEX_RE.test(updates.color)) return { ok: false, error: 'Invalid fill color.' };
+      if (updates.textColor && !HEX_RE.test(updates.textColor)) return { ok: false, error: 'Invalid text color.' };
+      if (updates.outlineColor && !HEX_RE.test(updates.outlineColor)) return { ok: false, error: 'Invalid outline color.' };
+      if (updates.textSize !== undefined && (isNaN(Number(updates.textSize)) || Number(updates.textSize) <= 0)) {
+        return { ok: false, error: 'Text size must be a positive number.' };
+      }
+      if (updates.outlineWidth !== undefined && (isNaN(Number(updates.outlineWidth)) || Number(updates.outlineWidth) < 0)) {
+        return { ok: false, error: 'Outline width must be zero or a positive number.' };
+      }
+      updateVersionIcon(versionsFile, id, updates);
+      const icons = parseVersionIcons(versionsFile);
+      return { ok: true, icons };
+    } catch (err) {
+      console.error('[unconfig] failed to save version icon:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+}
+
+const VERSIONS_ATTR_DEFAULTS = {
+  color: '#666666',
+  textColor: '#ffffff',
+  textFont: 'Raleway',
+  textSize: '13',
+  outlineColor: '#000000',
+  outlineWidth: '0',
+};
+
+function parseVersionIcons(versionsFile) {
+  const xml = fs.readFileSync(versionsFile, 'utf8');
+  const re = /<icon\b([^>]*?)\/?>(?:\s*<\/icon>)?/g;
+  const icons = [];
+  let m;
+  let idx = 0;
+  while ((m = re.exec(xml))) {
+    const block = m[0];
+    const id = getAttr(block, 'ID', getAttr(block, 'id', String(idx + 1)));
+    icons.push({
+      index: idx,
+      id,
+      name: getAttr(block, 'name', ''),
+      color: getAttr(block, 'color', VERSIONS_ATTR_DEFAULTS.color),
+      textColor: getAttr(block, 'textColor', VERSIONS_ATTR_DEFAULTS.textColor),
+      textFont: getAttr(block, 'textFont', VERSIONS_ATTR_DEFAULTS.textFont),
+      textSize: getAttr(block, 'textSize', VERSIONS_ATTR_DEFAULTS.textSize),
+      outlineColor: getAttr(block, 'outlineColor', VERSIONS_ATTR_DEFAULTS.outlineColor),
+      outlineWidth: getAttr(block, 'outlineWidth', VERSIONS_ATTR_DEFAULTS.outlineWidth),
+      locked: getAttr(block, 'locked', 'false') === 'true',
+      hidden: getAttr(block, 'hidden', 'false') === 'true',
+      customIcon: getAttr(block, 'customIcon', ''),
+    });
+    idx++;
+  }
+  return icons;
+}
+
+function updateVersionIcon(versionsFile, id, updates) {
+  const xml = fs.readFileSync(versionsFile, 'utf8');
+  const re = /<icon\b([^>]*?)\/?>(?:\s*<\/icon>)?/g;
+  let found = false;
+
+  const updatedXml = xml.replace(re, (block) => {
+    const blockId = getAttr(block, 'ID', getAttr(block, 'id', ''));
+    if (blockId !== String(id)) return block;
+    found = true;
+
+    const merge = (key, fallback) =>
+      updates[key] !== undefined ? String(updates[key]) : getAttr(block, key, fallback);
+
+    const name = escapeXmlAttr(merge('name', ''));
+    const color = merge('color', VERSIONS_ATTR_DEFAULTS.color);
+    const textColor = merge('textColor', VERSIONS_ATTR_DEFAULTS.textColor);
+    const textFont = escapeXmlAttr(merge('textFont', VERSIONS_ATTR_DEFAULTS.textFont));
+    const textSize = merge('textSize', VERSIONS_ATTR_DEFAULTS.textSize);
+    const outlineColor = merge('outlineColor', VERSIONS_ATTR_DEFAULTS.outlineColor);
+    const outlineWidth = merge('outlineWidth', VERSIONS_ATTR_DEFAULTS.outlineWidth);
+    const locked = merge('locked', 'false');
+    const customIcon = escapeXmlAttr(merge('customIcon', ''));
+
+    return `<icon name="${name}" ID="${blockId}" color="${color}" textColor="${textColor}" textFont="${textFont}" textSize="${textSize}" outlineColor="${outlineColor}" outlineWidth="${outlineWidth}" locked="${locked}" customIcon="${customIcon}"></icon>`;
+  });
+
+  if (!found) throw new Error(`Could not find a version icon with ID "${id}".`);
+  fs.writeFileSync(versionsFile, updatedXml, 'utf8');
 }
 
 module.exports = { registerUnconfig };

@@ -3,12 +3,12 @@ var app=new function(){
     this.name="Mod",
     this.version="Incredibox V1",
     this.date="2026",
-    this.pictoRowMax=5,
-    this.folder="asset-v2/",
+    this.folder="asset-v1/",
     this.looptime=6857,
     this.bpm=140,
     this.totalframe=328,
     this.nbpolo=7,
+    this.pictoRowMax=10,
     this.nbloopbonus=3,
     this.bonusloopA=!0,
     this.bonusendloopA=!0,
@@ -28,52 +28,9 @@ var app=new function(){
             name:"1_polo_temp",
             color:"FFFFFF",
             uniqsnd:!0
-        },
-        {
-            name: "2_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "3_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "4_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "5_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "6_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "7_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "8_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "9_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
-        },
-        {
-            name: "10_polo_temp",
-            color: "FFFFFF",
-            uniqsnd: !0
         }
+        
+        
     ],
     this.bonusarray=[],
     this.unlockerarray=[];

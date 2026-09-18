@@ -9,6 +9,11 @@ function initVersions() {
       var id = $i.attr("ID");
       var name = $i.attr("name");
       var color = $i.attr("color") || "#666";
+      var textColor = $i.attr("textColor") || "#fff";
+      var textFont = $i.attr("textFont") || "Raleway";
+      var textSize = $i.attr("textSize") || "13";
+      var outlineColor = $i.attr("outlineColor") || "#000000";
+      var outlineWidth = parseFloat($i.attr("outlineWidth")) || 0;
       var locked = $i.attr("locked") === "true";
       var customIcon = $i.attr("customIcon");
       var hidden = $i.attr("hidden") === "true";
@@ -18,7 +23,11 @@ function initVersions() {
       html += customIcon
         ? "<div id='customicon' style='background-image:url(" + customIcon + ")'></div>"
         : "<div class='img'></div>";
-      html += "<div id='customIconName'>" + name + "</div>";
+      var nameStyle = "color:" + textColor + ";font-family:" + textFont + ";font-size:" + textSize + "px";
+      if (outlineWidth > 0) {
+        nameStyle += ";-webkit-text-stroke:" + outlineWidth + "px " + outlineColor + ";paint-order:stroke fill";
+      }
+      html += "<div id='customIconName' style='" + nameStyle + "'>" + name + "</div>";
       html += "<div class='bul' style='background-color:" + color + "'><svg class='icn-svg'><use xlink:href='#ic-check'></use></svg></div>";
       if (locked) html += "<div class='ic-locked'><svg class='icn-svg'><use xlink:href='#ic-lock'></use></svg></div>";
       html += "</div>";
@@ -50,7 +59,7 @@ function bindVersionClicks() {
             gotoAppUrl(h);
           }
         });
-      }, 300);
+      }, 450);
     }
   });
 }
@@ -58,9 +67,9 @@ function bindVersionClicks() {
 var DOCK_MAX_SCALE = 1.1;
 var DOCK_MIN_SCALE = 1;
 var DOCK_RADIUS = 140;
-var DOCK_LIFT = 14;
+var DOCK_LIFT = 10;
 var DOCK_BASE_MARGIN = 10;
-var DOCK_MAX_EXTRA_MARGIN = 30;
+var DOCK_MAX_EXTRA_MARGIN = 10;
 
 var dockRAF = null;
 var dockMouse = null;

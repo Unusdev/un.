@@ -87,7 +87,6 @@
           <select class="text-input" id="fontSelect"></select>
         </div>
         <div class="card-footer">
-          <button class="btn btn-primary" id="applyFontBtn">Apply</button>
           <button class="btn btn-ghost" id="removeFontBtn">Remove Selected</button>
         </div>
         <p class="status" id="fontStatus"></p>
@@ -167,6 +166,85 @@
         <div class="card-footer">
           <button class="btn btn-primary" id="saveCreditsBtn">Save Credits</button>
           <p class="status" id="creditsStatus"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Version Icons</h2>
+        <p>Style each version's icon on the version-switch screen — name, colors, font, size, and an optional text outline. Restart Incredibox to see it.</p>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label for="viconSelect">Version</label>
+          <select class="text-input" id="viconSelect"></select>
+        </div>
+
+        <div class="field">
+          <label for="viconName">Name</label>
+          <input type="text" class="text-input" id="viconName" spellcheck="false">
+        </div>
+
+        <div class="color-block">
+          <p class="subhead">Fill Color</p>
+          <div class="color-row">
+            <input type="color" id="viconColorPicker">
+            <div class="hex-field">
+              <span class="hex-prefix">#</span>
+              <input type="text" id="viconColorHex" maxlength="6" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="swatch-preview" id="viconColorSwatch"></div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="color-block">
+          <p class="subhead">Text Color</p>
+          <div class="color-row">
+            <input type="color" id="viconTextColorPicker">
+            <div class="hex-field">
+              <span class="hex-prefix">#</span>
+              <input type="text" id="viconTextColorHex" maxlength="6" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="swatch-preview" id="viconTextColorSwatch"></div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="field">
+          <label for="viconFont">Text Font</label>
+          <select class="text-input" id="viconFont"></select>
+        </div>
+
+        <div class="field">
+          <label for="viconTextSize">Text Size (px)</label>
+          <input type="number" class="text-input" id="viconTextSize" min="1" step="1">
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="color-block">
+          <p class="subhead">Text Outline</p>
+          <div class="color-row">
+            <input type="color" id="viconOutlineColorPicker">
+            <div class="hex-field">
+              <span class="hex-prefix">#</span>
+              <input type="text" id="viconOutlineColorHex" maxlength="6" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="swatch-preview" id="viconOutlineColorSwatch"></div>
+          </div>
+          <div class="field" style="margin-top:12px;">
+            <label for="viconOutlineWidth">Outline Width (px, 0 = none)</label>
+            <input type="number" class="text-input" id="viconOutlineWidth" min="0" step="0.5">
+          </div>
+        </div>
+
+        <div class="card-footer">
+          <button class="btn btn-primary" id="applyViconBtn">Apply</button>
+          <p class="status" id="viconStatus"></p>
         </div>
       </div>
     </section>
