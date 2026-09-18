@@ -769,36 +769,93 @@ function refreshSelectionUI() {
 }
 
 let offsetEditUndoPushed = false;
+let offsetEditBase = null;
+
+function selSignature(track) {
+  const sel = selFor(track);
+  return track + ':' + [...sel.indices].sort((a, b) => a - b).join(',') + '#' + sel.primary;
+}
+
+function captureXyBase() {
+  const sel = selFor('xy');
+  const indices = new Set(sel.indices);
+  if (sel.primary >= 0) indices.add(sel.primary);
+  const entries = [];
+  indices.forEach(i => {
+    const k = tracks.xy[i];
+    if (k) entries.push({ idx: i, offsetX: k.offsetX, offsetY: k.offsetY });
+  });
+  const p = tracks.xy[sel.primary];
+  return { sig: selSignature('xy'), entries, baseX: p ? p.offsetX : 0, baseY: p ? p.offsetY : 0 };
+}
+
 [propOffsetXInput, propOffsetYInput].forEach(inp => {
-  inp.addEventListener('focus', () => { offsetEditUndoPushed = false; });
-  inp.addEventListener('blur', () => { offsetEditUndoPushed = false; });
+  inp.addEventListener('focus', () => { offsetEditUndoPushed = false; offsetEditBase = null; });
+  inp.addEventListener('blur', () => { offsetEditUndoPushed = false; offsetEditBase = null; });
   inp.addEventListener('input', () => {
     const sel = selFor('xy');
-    const k = tracks.xy[sel.primary];
-    if (k) {
+    if (sel.primary >= 0 && tracks.xy[sel.primary]) {
+      if (!offsetEditBase || offsetEditBase.sig !== selSignature('xy')) offsetEditBase = captureXyBase();
       if (!offsetEditUndoPushed) { pushUndo(); offsetEditUndoPushed = true; }
-      k.offsetX = Number(propOffsetXInput.value) || 0;
-      k.offsetY = Number(propOffsetYInput.value) || 0;
+      const newX = Number(propOffsetXInput.value) || 0;
+      const newY = Number(propOffsetYInput.value) || 0;
+      const dx = newX - offsetEditBase.baseX;
+      const dy = newY - offsetEditBase.baseY;
+      offsetEditBase.entries.forEach(e => {
+        const k = tracks.xy[e.idx];
+        if (!k) return;
+        k.offsetX = e.idx === sel.primary ? newX : e.offsetX + dx;
+        k.offsetY = e.idx === sel.primary ? newY : e.offsetY + dy;
+      });
       renderKeyLane('xy');
+      if (offsetEditBase.entries.length > 1) {
+        setStatus(`Offset nudged by (${dx}, ${dy}) across ${offsetEditBase.entries.length} XY keyframe(s).`);
+      }
     }
     renderPreview();
   });
 });
 
 let spriteEditUndoPushed = false;
+let spriteEditBase = null;
+
+function captureSpriteBase() {
+  const sel = selFor('sprite');
+  const indices = new Set(sel.indices);
+  if (sel.primary >= 0) indices.add(sel.primary);
+  const entries = [];
+  indices.forEach(i => {
+    const k = tracks.sprite[i];
+    if (k) entries.push({ idx: i, x: k.x, y: k.y });
+  });
+  const p = tracks.sprite[sel.primary];
+  return { sig: selSignature('sprite'), entries, baseX: p ? p.x : 0, baseY: p ? p.y : 0 };
+}
+
 [spriteKfXInput, spriteKfYInput].forEach(inp => {
-  inp.addEventListener('focus', () => { spriteEditUndoPushed = false; });
-  inp.addEventListener('blur', () => { spriteEditUndoPushed = false; });
+  inp.addEventListener('focus', () => { spriteEditUndoPushed = false; spriteEditBase = null; });
+  inp.addEventListener('blur', () => { spriteEditUndoPushed = false; spriteEditBase = null; });
   inp.addEventListener('input', () => {
     const sel = selFor('sprite');
-    const k = tracks.sprite[sel.primary];
-    if (k) {
+    if (sel.primary >= 0 && tracks.sprite[sel.primary]) {
+      if (!spriteEditBase || spriteEditBase.sig !== selSignature('sprite')) spriteEditBase = captureSpriteBase();
       if (!spriteEditUndoPushed) { pushUndo(); spriteEditUndoPushed = true; }
-      k.x = Number(spriteKfXInput.value) || 0;
-      k.y = Number(spriteKfYInput.value) || 0;
+      const newX = Number(spriteKfXInput.value) || 0;
+      const newY = Number(spriteKfYInput.value) || 0;
+      const dx = newX - spriteEditBase.baseX;
+      const dy = newY - spriteEditBase.baseY;
+      spriteEditBase.entries.forEach(e => {
+        const k = tracks.sprite[e.idx];
+        if (!k) return;
+        k.x = e.idx === sel.primary ? newX : e.x + dx;
+        k.y = e.idx === sel.primary ? newY : e.y + dy;
+      });
       renderKeyLane('sprite');
       renderPreview();
       renderImageReplacerPreview();
+      if (spriteEditBase.entries.length > 1) {
+        setStatus(`Source X/Y shifted by (${dx}, ${dy}) across ${spriteEditBase.entries.length} sprite keyframe(s).`);
+      }
     }
   });
 });
@@ -807,13 +864,23 @@ propEaseInput.addEventListener('change', () => {
   const sel = selFor('xy');
   if (sel.primary < 0 || !tracks.xy[sel.primary]) return;
   pushUndo();
-  tracks.xy[sel.primary].ease = propEaseInput.value;
+  const val = propEaseInput.value;
+  const targets = new Set(sel.indices);
+  targets.add(sel.primary);
+  let count = 0;
+  targets.forEach(i => { if (tracks.xy[i]) { tracks.xy[i].ease = val; count++; } });
   const k = tracks.xy[sel.primary];
   renderKeyLane('xy');
   drawPreviewFrame(playheadFrame);
-  setStatus(propEaseInput.value === 'none'
-    ? `Tweening disabled for XY keyframe at frame ${k.frame}.`
-    : `Tween set to "${propEaseInput.value}" for XY keyframe at frame ${k.frame} → next XY keyframe.`);
+  if (count > 1) {
+    setStatus(val === 'none'
+      ? `Tweening disabled on ${count} XY keyframe(s).`
+      : `Tween set to "${val}" on ${count} XY keyframe(s).`);
+  } else {
+    setStatus(val === 'none'
+      ? `Tweening disabled for XY keyframe at frame ${k.frame}.`
+      : `Tween set to "${val}" for XY keyframe at frame ${k.frame} → next XY keyframe.`);
+  }
 });
 
 function deleteSelectedKeys() {
@@ -1094,10 +1161,35 @@ window.addEventListener('mouseup', () => {
 
 function applyGizmoOffset(offsetX, offsetY) {
   const sel = selFor('xy');
-  const k = tracks.xy[sel.primary];
-  if (!k) return;
-  k.offsetX = offsetX;
-  k.offsetY = offsetY;
+  const primary = tracks.xy[sel.primary];
+  if (!primary) return;
+
+  if (gizmoDrag && !gizmoDrag.base) {
+    const indices = new Set(sel.indices);
+    indices.add(sel.primary);
+    gizmoDrag.base = [];
+    indices.forEach(i => {
+      const k = tracks.xy[i];
+      if (k) gizmoDrag.base.push({ idx: i, offsetX: k.offsetX, offsetY: k.offsetY });
+    });
+    gizmoDrag.baseX = primary.offsetX;
+    gizmoDrag.baseY = primary.offsetY;
+  }
+
+  if (gizmoDrag && gizmoDrag.base) {
+    const dx = offsetX - gizmoDrag.baseX;
+    const dy = offsetY - gizmoDrag.baseY;
+    gizmoDrag.base.forEach(b => {
+      const k = tracks.xy[b.idx];
+      if (!k) return;
+      k.offsetX = b.idx === sel.primary ? offsetX : b.offsetX + dx;
+      k.offsetY = b.idx === sel.primary ? offsetY : b.offsetY + dy;
+    });
+  } else {
+    primary.offsetX = offsetX;
+    primary.offsetY = offsetY;
+  }
+
   propOffsetXInput.value = offsetX;
   propOffsetYInput.value = offsetY;
   renderPreview();
@@ -1532,14 +1624,18 @@ function placeLibraryFrameOnActive(libIdx) {
   if (!f) return;
   const hd = getHdScale();
   const sel = selFor('sprite');
+  const targets = [...sel.indices].filter(i => tracks.sprite[i]);
+  if (!targets.length && sel.primary >= 0 && tracks.sprite[sel.primary]) targets.push(sel.primary);
 
-  if (sel.primary >= 0 && tracks.sprite[sel.primary]) {
+  if (targets.length) {
     pushUndo();
-    const k = tracks.sprite[sel.primary];
-    k.x = Math.round(f.x / hd);
-    k.y = Math.round(f.y / hd);
+    const x = Math.round(f.x / hd);
+    const y = Math.round(f.y / hd);
+    targets.forEach(i => { tracks.sprite[i].x = x; tracks.sprite[i].y = y; });
     refreshSelectionUI();
-    setStatus(`Placed library frame #${libIdx} onto the selected sprite keyframe (frame ${k.frame}).`);
+    setStatus(targets.length > 1
+      ? `Placed library frame #${libIdx} onto ${targets.length} selected sprite keyframe(s).`
+      : `Placed library frame #${libIdx} onto the selected sprite keyframe (frame ${tracks.sprite[targets[0]].frame}).`);
     return;
   }
 

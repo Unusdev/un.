@@ -3,7 +3,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (!ubmButton) return;
 
-  ubmButton.addEventListener('click', () => {
+  ubmButton.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
     window.modkit.openDesktop();
-  });
+  }, { capture: true });
 });

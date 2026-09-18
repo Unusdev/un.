@@ -26,7 +26,7 @@
   --mono: 'JetBrains Mono', 'Consolas', 'Menlo', monospace;
   --sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.22, 0.68, 0.35, 1);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -245,7 +245,7 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
   position: fixed; inset: 0; background: rgba(10, 10, 11, 0);
   display: none; align-items: flex-start; justify-content: center;
   z-index: 1000; padding-top: 7vh;
-  transition: background 0.28s var(--ease-out);
+  transition: background 0.18s var(--ease-out);
 }
 #filePickerOverlay.open { display: flex; }
 #filePickerOverlay.open.visible { background: rgba(10, 10, 11, 0.55); }
@@ -254,25 +254,24 @@ button.iconbtn { width: 34px; padding: 7px 0; text-align: center; }
   background: var(--panel); border: 1px solid var(--border); border-radius: 30px;
   box-shadow: 0 30px 70px rgba(0,0,0,0.55);
   transform-origin: top center;
-  transform: translateY(-70px) scale(0.92);
+  transform: translateY(-18px);
   opacity: 0;
   overflow: hidden;
+  will-change: transform, opacity;
 }
 #filePickerOverlay.open #filePickerCard {
-  animation: filePickerDrop 0.55s var(--ease-spring) forwards;
+  animation: filePickerSlideIn 0.26s var(--ease-out) forwards;
 }
 #filePickerOverlay.closing #filePickerCard {
-  animation: filePickerRaise 0.2s var(--ease-out) forwards;
+  animation: filePickerSlideOut 0.16s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
-@keyframes filePickerDrop {
-  0% { transform: translateY(-70px) scale(0.92); opacity: 0; }
-  55% { transform: translateY(14px) scale(1.015); opacity: 1; }
-  78% { transform: translateY(-6px) scale(0.995); }
-  100% { transform: translateY(0) scale(1); opacity: 1; }
+@keyframes filePickerSlideIn {
+  from { transform: translateY(-18px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
 }
-@keyframes filePickerRaise {
-  0% { transform: translateY(0) scale(1); opacity: 1; }
-  100% { transform: translateY(-36px) scale(0.95); opacity: 0; }
+@keyframes filePickerSlideOut {
+  from { transform: translateY(0); opacity: 1; }
+  to   { transform: translateY(-12px); opacity: 0; }
 }
 .filePickerHandle {
   width: 44px; height: 5px; border-radius: 3px; background: var(--border);

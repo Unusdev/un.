@@ -93,13 +93,18 @@ function registerDesktop(ipcMain, options = {}) {
 
 function openDesktop(BrowserWindowClass = DefaultBrowserWindow) {
 
+  console.log("[UBM] openDesktop() entered");
+
   if (desktopWindow && !desktopWindow.isDestroyed()) {
 
+    console.log("[UBM] existing desktopWindow found, focusing");
     desktopWindow.focus();
 
     return desktopWindow;
 
   }
+
+  console.log("[UBM] creating new BrowserWindow");
 
   desktopWindow = new BrowserWindowClass({
 
@@ -131,12 +136,20 @@ function openDesktop(BrowserWindowClass = DefaultBrowserWindow) {
 
   });
 
-  desktopWindow.loadFile(path.join(__dirname, 'index.html'));
+  console.log("[UBM] BrowserWindow created, id:", desktopWindow.id);
+
+  desktopWindow.loadFile(path.join(__dirname, 'index.html'))
+    .then(() => console.log("[UBM] loadFile succeeded"))
+    .catch((err) => console.error("[UBM] loadFile FAILED:", err));
 
   desktopWindow.on('closed', () => {
 
     desktopWindow = null;
 
+  });
+
+  desktopWindow.webContents.on('did-fail-load', (e, code, desc) => {
+    console.error("[UBM] did-fail-load:", code, desc);
   });
 
   return desktopWindow;

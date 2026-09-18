@@ -14,6 +14,6 @@ window._electron = {
 };
 
 
-window.modkit = {
+contextBridge.exposeInMainWorld("modkit", {
   openDesktop: () => ipcRenderer.send("open-modkit-desktop")
-};
+});

@@ -39,7 +39,13 @@ ipcMain.on("get-locale", (event) => {
 });
 
 ipcMain.on("open-modkit-desktop", () => {
-  openDesktop(BrowserWindow);
+  console.log("[UBM] IPC received, calling openDesktop");
+  try {
+    openDesktop(BrowserWindow);
+    console.log("[UBM] openDesktop returned OK");
+  } catch (err) {
+    console.error("[UBM] openDesktop threw:", err);
+  }
 });
 
 function createWindow() {
