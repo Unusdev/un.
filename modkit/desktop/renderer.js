@@ -124,6 +124,39 @@ let zTop = 1;
 let cascadeOffset = 0;
 let activeWindowId = null;
 
+function playUntachTransition(win) {
+  return new Promise((resolve) => {
+    const alreadyFull = Boolean(win.dataset.truefullscreen) || Boolean(win.dataset.fullscreen);
+
+    function slideTitlebarAway(next) {
+      const titlebar = win.querySelector('.fw-titlebar');
+      if (!titlebar) { next(); return; }
+      titlebar.classList.add('sliding-away');
+      setTimeout(next, 220);
+    }
+
+    if (alreadyFull) {
+      // Already fullscreen/maximized — just slide the titlebar away, no
+      // extra zoom step needed.
+      slideTitlebarAway(resolve);
+      return;
+    }
+
+    // Not fullscreen yet: zoom to fill the screen first (true-fullscreen
+    // style, edge to edge), then slide the titlebar away, then resolve.
+    win.classList.add('animating');
+    win.style.left = '0px';
+    win.style.top = '0px';
+    win.style.width = '100vw';
+    win.style.height = '100vh';
+
+    setTimeout(() => {
+      win.classList.remove('animating');
+      slideTitlebarAway(resolve);
+    }, 280);
+  });
+}
+
 function launchTool(tool) {
   bounceDockIcon(tool.id);
 
@@ -156,7 +189,11 @@ function launchTool(tool) {
       </div>
       <span class="fw-title">${tool.label}</span>
     </div>
-    <div class="fw-body"></div>
+    <div class="fw-body">
+      <div class="fw-untach-zone">
+        <button class="fw-untach-btn" title="Pop out into its own window">\u2193</button>
+      </div>
+    </div>
     <div class="fw-resize"></div>
   `;
 
@@ -184,6 +221,38 @@ function launchTool(tool) {
   win.querySelector('.fw-titlebar').addEventListener('dblclick', (e) => {
     if (e.target.closest('.fw-traffic')) return;
     toggleFullscreen(tool.id);
+  });
+
+  win.querySelector('.fw-untach-btn').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    await playUntachTransition(win);
+    const res = await window.desktop.detachTool(tool.id);
+    if (res && res.ok) {
+      // Always leave chrome (menubar/dock) in a sane state, and reset
+      // this window's own fullscreen/maximize state, regardless of what
+      // it was doing right before detach — otherwise re-tach can bring
+      // it back stuck in stale geometry with the dock/menubar still hidden.
+      restoreChromeIfNeeded(win);
+      win.classList.remove('is-fullscreen', 'is-truefullscreen', 'animating');
+      delete win.dataset.fullscreen;
+      delete win.dataset.truefullscreen;
+      // Land it at a safe, guaranteed-visible spot — never under the
+      // menubar (top) or dock (bottom), and never off the left edge.
+      win.style.left = '120px';
+      win.style.top = `${MENUBAR_HEIGHT + 40}px`;
+      win.style.width = '1000px';
+      win.style.height = '680px';
+
+      win.style.display = 'none';
+      win.dataset.detached = 'true';
+      const titlebar = win.querySelector('.fw-titlebar');
+      if (titlebar) titlebar.classList.remove('sliding-away');
+    } else {
+      // Detach failed/was already open elsewhere — undo the visual prep
+      // so the window doesn't get left fullscreened with a hidden titlebar.
+      const titlebar = win.querySelector('.fw-titlebar');
+      if (titlebar) titlebar.classList.remove('sliding-away');
+    }
   });
 
   win.querySelector('.fw-close').addEventListener('click', (e) => {
@@ -617,5 +686,27 @@ function tickClock() {
 }
 setInterval(tickClock, 1000 * 15);
 tickClock();
+
+window.desktop.onToolAttachRequested((toolId) => {
+  const w = openWindows[toolId];
+  if (w) {
+    restoreChromeIfNeeded(w.el);
+    w.el.classList.remove('is-fullscreen', 'is-truefullscreen');
+    delete w.el.dataset.fullscreen;
+    delete w.el.dataset.truefullscreen;
+    w.el.style.display = 'flex';
+    delete w.el.dataset.detached;
+    focusWindow(toolId);
+  }
+});
+
+window.desktop.onToolDetachedClosed((toolId) => {
+  const w = openWindows[toolId];
+  if (w && w.el.dataset.detached) {
+    // User closed the detached window directly (not via Tach) — treat it
+    // as fully closed rather than leaving a hidden docked ghost behind.
+    closeWindow(toolId);
+  }
+});
 
 loadTools();
