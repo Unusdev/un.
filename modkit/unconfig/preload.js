@@ -25,4 +25,12 @@ contextBridge.exposeInMainWorld('unconfig', {
 
   getVersionIcons: () => ipcRenderer.invoke('unconfig:get-version-icons'),
   setVersionIcon: (id, updates) => ipcRenderer.invoke('unconfig:set-version-icon', { id, updates }),
+
+  getImageAssets: () => ipcRenderer.invoke('unconfig:get-image-assets'),
+  pickImageAsset: (key) => ipcRenderer.invoke('unconfig:pick-image-asset', { key }),
+  exportImageAsset: (key) => ipcRenderer.invoke('unconfig:export-image-asset', { key }),
+  restoreImageAsset: (key) => ipcRenderer.invoke('unconfig:restore-image-asset', { key }),
+
+  getMenuMusicEnabled: () => ipcRenderer.invoke('unconfig:get-menu-music-enabled'),
+  setMenuMusicEnabled: (enabled) => ipcRenderer.invoke('unconfig:set-menu-music-enabled', { enabled }),
 });

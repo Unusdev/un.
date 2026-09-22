@@ -495,3 +495,120 @@ applyViconBtn.addEventListener('click', async () => {
   }
 });
 
+
+// ---------------------------------------------------------------
+// Menu music toggle
+// ---------------------------------------------------------------
+
+const musicToggleLabel = document.getElementById('musicToggleLabel');
+const musicToggleBtn = document.getElementById('musicToggleBtn');
+let menuMusicEnabled = true;
+
+function renderMusicToggleLabel() {
+  musicToggleLabel.textContent = menuMusicEnabled ? 'Enabled' : 'Disabled (hidden in-game)';
+  musicToggleBtn.textContent = menuMusicEnabled ? 'Disable' : 'Enable';
+}
+
+async function loadMusicToggle() {
+  const res = await window.unconfig.getMenuMusicEnabled();
+  if (res.ok) {
+    menuMusicEnabled = res.enabled;
+    renderMusicToggleLabel();
+  } else {
+    musicToggleLabel.textContent = 'Could not read state.';
+  }
+}
+
+musicToggleBtn.addEventListener('click', async () => {
+  musicToggleBtn.disabled = true;
+  try {
+    const res = await window.unconfig.setMenuMusicEnabled(!menuMusicEnabled);
+    if (res.ok) {
+      menuMusicEnabled = res.enabled;
+      renderMusicToggleLabel();
+      setStatus(musicStatus, `Menu music button ${menuMusicEnabled ? 'enabled' : 'disabled'}. Restart Incredibox to see it.`, 'ok');
+    } else {
+      setStatus(musicStatus, res.error || 'Failed to toggle.', 'err');
+    }
+  } finally {
+    musicToggleBtn.disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------
+// Image assets
+// ---------------------------------------------------------------
+
+const imageAssetsGrid = document.getElementById('imageAssetsGrid');
+
+function renderImageAssetRow(item) {
+  const row = document.createElement('div');
+  row.className = 'image-asset-row';
+  row.innerHTML = `
+    <div class="image-asset-preview" id="preview-${item.key}"></div>
+    <div class="image-asset-info">
+      <span class="image-asset-label">${item.label}</span>
+      <span class="image-asset-status" id="status-${item.key}"></span>
+    </div>
+    <div class="file-actions">
+      <button class="btn btn-primary" data-key="${item.key}" data-action="choose">Choose Image…</button>
+      <button class="btn btn-ghost" data-key="${item.key}" data-action="export">Export…</button>
+      <button class="btn btn-ghost" data-key="${item.key}" data-action="restore">Restore Default</button>
+    </div>
+  `;
+  imageAssetsGrid.appendChild(row);
+  updateImageAssetPreview(item.key, item.previewSrc);
+}
+
+function updateImageAssetPreview(key, previewSrc) {
+  const el = document.getElementById(`preview-${key}`);
+  if (!el) return;
+  el.innerHTML = previewSrc ? `<img src="${previewSrc}" alt="">` : 'No file';
+}
+
+async function loadImageAssets() {
+  const res = await window.unconfig.getImageAssets();
+  if (!res.ok) {
+    imageAssetsGrid.textContent = res.error || 'Could not load images.';
+    return;
+  }
+  imageAssetsGrid.innerHTML = '';
+  res.items.forEach(renderImageAssetRow);
+}
+
+imageAssetsGrid.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+  const key = btn.dataset.key;
+  const action = btn.dataset.action;
+  const statusEl = document.getElementById(`status-${key}`);
+  setStatus(statusEl, '');
+  btn.disabled = true;
+  try {
+    if (action === 'export') {
+      const res = await window.unconfig.exportImageAsset(key);
+      if (res.canceled) {
+      } else if (res.ok) {
+        setStatus(statusEl, `Exported to ${res.exportedTo}`, 'ok');
+      } else {
+        setStatus(statusEl, res.error || 'Export failed.', 'err');
+      }
+    } else {
+      const res = action === 'choose'
+        ? await window.unconfig.pickImageAsset(key)
+        : await window.unconfig.restoreImageAsset(key);
+      if (res.canceled) {
+      } else if (res.ok) {
+        updateImageAssetPreview(key, res.previewSrc);
+        setStatus(statusEl, action === 'choose' ? 'Updated.' : 'Restored.', 'ok');
+      } else {
+        setStatus(statusEl, res.error || 'Failed.', 'err');
+      }
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+loadMusicToggle();
+loadImageAssets();

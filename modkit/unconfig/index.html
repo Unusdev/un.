@@ -18,6 +18,15 @@
         <p>Swap the track that plays on the menu screen. MP3 only.</p>
       </div>
       <div class="card-body">
+        <div class="file-row" style="margin-bottom:14px;">
+          <div class="file-info">
+            <span class="file-label">Music Button</span>
+            <span class="file-name" id="musicToggleLabel">Loading…</span>
+          </div>
+          <div class="file-actions">
+            <button class="btn btn-ghost" id="musicToggleBtn">Toggle</button>
+          </div>
+        </div>
         <div class="file-row">
           <div class="file-info">
             <span class="file-label">Current file</span>
@@ -168,6 +177,14 @@
           <p class="status" id="creditsStatus"></p>
         </div>
       </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Images</h2>
+        <p>Swap these SVG assets. Choosing a new file replaces it immediately; Restore Default brings back the original.</p>
+      </div>
+      <div class="card-body" id="imageAssetsGrid"></div>
     </section>
 
     <section class="card">

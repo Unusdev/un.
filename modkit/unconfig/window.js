@@ -173,10 +173,40 @@ function registerUnconfig(ipcMain, options = {}) {
   const creditsFile = options.creditsFile;
   const fontDir = options.fontDir;
   const versionsFile = options.versionsFile;
+  const imgDir = options.imgDir;
 
-  if (!sndDir || !cssFile || !langFile || !creditsFile || !fontDir || !versionsFile) {
-    throw new Error('registerUnconfig requires { sndDir, cssFile, langFile, creditsFile, fontDir, versionsFile } in options');
+  if (!sndDir || !cssFile || !langFile || !creditsFile || !fontDir || !versionsFile || !imgDir) {
+    throw new Error('registerUnconfig requires { sndDir, cssFile, langFile, creditsFile, fontDir, versionsFile, imgDir } in options');
   }
+
+  const IMAGE_ASSETS = [
+    { key: 'title', file: 'title.svg', label: 'Title Logo' },
+    { key: 'titleDark', file: 'title-darkmode.svg', label: 'Title Logo (Dark Mode)' },
+    { key: 'switchCasque', file: 'switch-casque.svg', label: 'Headphone Icon' },
+    { key: 'btBonus', file: 'bt-bonus.svg', label: 'Bonus Button Icon' },
+    { key: 'gameOmbre', file: 'game-ombre.svg', label: 'Picto Row Shadow' },
+  ];
+
+  function imageAssetPaths(file) {
+    const main = path.join(imgDir, file);
+    const backup = path.join(imgDir, file.replace(/\.svg$/i, '.default.svg'));
+    return { main, backup };
+  }
+
+  function ensureImageBackup(file) {
+    const { main, backup } = imageAssetPaths(file);
+    try {
+      if (fs.existsSync(main) && !fs.existsSync(backup)) {
+        fs.copyFileSync(main, backup);
+      }
+    } catch (err) {
+      console.error('[unconfig] failed to back up image asset', file, err);
+    }
+  }
+  IMAGE_ASSETS.forEach((a) => ensureImageBackup(a.file));
+
+  const MUSIC_TOGGLE_MARKER = '/* unconfig:music-disabled */';
+  const MUSIC_TOGGLE_RULE = `${MUSIC_TOGGLE_MARKER}\n#home-bt-music { display: none !important; }\n`;
 
   const musicFile = path.join(sndDir, 'menumusic.mp3');
   const musicBackup = path.join(sndDir, 'menumusic.default.mp3');
@@ -608,6 +638,115 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: true };
     } catch (err) {
       console.error('[unconfig] failed to remove font:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  // ---------------------------------------------------------------
+  // Image assets (SVG previews with restore-to-default)
+  // ---------------------------------------------------------------
+
+  ipcMain.handle('unconfig:get-image-assets', () => {
+    try {
+      const items = IMAGE_ASSETS.map((a) => {
+        const { main } = imageAssetPaths(a.file);
+        const exists = fs.existsSync(main);
+        return {
+          key: a.key,
+          label: a.label,
+          file: a.file,
+          previewSrc: exists ? 'file://' + main.replace(/\\/g, '/') + '?t=' + Date.now() : null,
+        };
+      });
+      return { ok: true, items };
+    } catch (err) {
+      console.error('[unconfig] failed to read image assets:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:pick-image-asset', async (event, { key } = {}) => {
+    const asset = IMAGE_ASSETS.find((a) => a.key === key);
+    if (!asset) return { ok: false, error: 'Unknown image asset.' };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const result = await dialog.showOpenDialog(win, {
+      title: `Choose ${asset.label}`,
+      properties: ['openFile'],
+      filters: [{ name: 'SVG Image', extensions: ['svg'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      ensureImageBackup(asset.file);
+      const { main } = imageAssetPaths(asset.file);
+      fs.copyFileSync(result.filePaths[0], main);
+      return { ok: true, previewSrc: 'file://' + main.replace(/\\/g, '/') + '?t=' + Date.now() };
+    } catch (err) {
+      console.error('[unconfig] failed to set image asset:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:export-image-asset', async (event, { key } = {}) => {
+    const asset = IMAGE_ASSETS.find((a) => a.key === key);
+    if (!asset) return { ok: false, error: 'Unknown image asset.' };
+    try {
+      const { main } = imageAssetPaths(asset.file);
+      if (!fs.existsSync(main)) return { ok: false, error: 'No file to export yet.' };
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const result = await dialog.showSaveDialog(win, {
+        title: `Export ${asset.label}`,
+        defaultPath: asset.file,
+        filters: [{ name: 'SVG Image', extensions: ['svg'] }],
+      });
+      if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+      fs.copyFileSync(main, result.filePath);
+      return { ok: true, exportedTo: result.filePath };
+    } catch (err) {
+      console.error('[unconfig] failed to export image asset:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:restore-image-asset', (event, { key } = {}) => {
+    const asset = IMAGE_ASSETS.find((a) => a.key === key);
+    if (!asset) return { ok: false, error: 'Unknown image asset.' };
+    try {
+      const { main, backup } = imageAssetPaths(asset.file);
+      if (!fs.existsSync(backup)) return { ok: false, error: 'No original was saved yet.' };
+      fs.copyFileSync(backup, main);
+      return { ok: true, previewSrc: 'file://' + main.replace(/\\/g, '/') + '?t=' + Date.now() };
+    } catch (err) {
+      console.error('[unconfig] failed to restore image asset:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  // ---------------------------------------------------------------
+  // Menu music on/off toggle
+  // ---------------------------------------------------------------
+
+  ipcMain.handle('unconfig:get-menu-music-enabled', () => {
+    try {
+      const css = fs.readFileSync(cssFile, 'utf8');
+      return { ok: true, enabled: !css.includes(MUSIC_TOGGLE_MARKER) };
+    } catch (err) {
+      console.error('[unconfig] failed to read menu music toggle:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-menu-music-enabled', (event, { enabled } = {}) => {
+    try {
+      let css = fs.readFileSync(cssFile, 'utf8');
+      if (enabled) {
+        css = css.split(MUSIC_TOGGLE_RULE).join('');
+      } else if (!css.includes(MUSIC_TOGGLE_MARKER)) {
+        css += `\n${MUSIC_TOGGLE_RULE}`;
+      }
+      fs.writeFileSync(cssFile, css, 'utf8');
+      return { ok: true, enabled: Boolean(enabled) };
+    } catch (err) {
+      console.error('[unconfig] failed to set menu music toggle:', err);
       return { ok: false, error: String(err) };
     }
   });

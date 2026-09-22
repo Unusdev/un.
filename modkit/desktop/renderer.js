@@ -349,13 +349,36 @@ function minimizeWindow(id) {
   }, 330);
 }
 
+function growFromDockIcon(windowEl, dockIconEl) {
+  const left = parseFloat(windowEl.style.left) || 0;
+  const top = parseFloat(windowEl.style.top) || 0;
+  const width = parseFloat(windowEl.style.width) || 0;
+  const height = parseFloat(windowEl.style.height) || 0;
+  const winCenterX = left + width / 2;
+  const winCenterY = top + height / 2;
+  const iconRect = dockIconEl.getBoundingClientRect();
+  const iconCenterX = iconRect.left + iconRect.width / 2;
+  const iconCenterY = iconRect.top + iconRect.height / 2;
+  windowEl.style.setProperty('--suck-target-x', `${iconCenterX - winCenterX}px`);
+  windowEl.style.setProperty('--suck-target-y', `${iconCenterY - winCenterY}px`);
+}
+
 function restoreWindow(id) {
   const w = openWindows[id];
   if (!w || !w.minimized) return;
+
+  const dockIcon = dockIconFor(id);
+  if (dockIcon) {
+    growFromDockIcon(w.el, dockIcon);
+  } else {
+    w.el.style.setProperty('--suck-target-x', '0px');
+    w.el.style.setProperty('--suck-target-y', '400px');
+  }
+
   w.el.style.display = 'flex';
-  w.el.classList.add('restoring');
+  w.el.classList.add('grow-restore');
   w.minimized = false;
-  setTimeout(() => w.el.classList.remove('restoring'), 380);
+  setTimeout(() => w.el.classList.remove('grow-restore'), 330);
   focusWindow(id);
 }
 

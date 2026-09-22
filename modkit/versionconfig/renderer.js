@@ -133,8 +133,6 @@ function renderScreen() {
   const name = currentScreen();
   Object.entries(els.screens).forEach(([key, el]) => el.classList.toggle('active', key === name));
   els.backBtn.classList.toggle('hidden', state.navStack.length <= 1);
-  if (name === 'orbit') startOrbit();
-  else stopOrbit();
 }
 els.backBtn.addEventListener('click', goBack);
 
@@ -193,37 +191,6 @@ els.orbitIcons.polos.addEventListener('click', async () => {
 els.orbitIcons.misc.addEventListener('click', () => openMisc());
 els.orbitIcons.config.addEventListener('click', () => openConfig());
 
-const ORBIT_RADIUS = 200;
-const ORBIT_PERIOD_MS = 42000;
-const ORBIT_MEMBERS = [
-  { el: els.orbitIcons.polos, angleOffset: 0 },
-  { el: els.orbitIcons.config, angleOffset: 120 },
-  { el: els.orbitIcons.misc, angleOffset: 240 },
-];
-let orbitRAF = null;
-let orbitStartTime = null;
-
-function startOrbit() {
-  stopOrbit();
-  orbitStartTime = null;
-  orbitRAF = requestAnimationFrame(tickOrbit);
-}
-function stopOrbit() {
-  if (orbitRAF) cancelAnimationFrame(orbitRAF);
-  orbitRAF = null;
-}
-function tickOrbit(timestamp) {
-  if (orbitStartTime === null) orbitStartTime = timestamp;
-  const elapsed = timestamp - orbitStartTime;
-  const baseAngle = (elapsed / ORBIT_PERIOD_MS) * 360;
-  ORBIT_MEMBERS.forEach(({ el, angleOffset }) => {
-    const theta = ((baseAngle + angleOffset) % 360) * (Math.PI / 180);
-    const dx = ORBIT_RADIUS * Math.sin(theta);
-    const dy = -ORBIT_RADIUS * Math.cos(theta);
-    el.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px)`;
-  });
-  orbitRAF = requestAnimationFrame(tickOrbit);
-}
 
 function renderPolosGrid() {
   els.polosVersionLabel.textContent = state.selectedVersion.label;

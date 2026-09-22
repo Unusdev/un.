@@ -11,7 +11,7 @@ const {
   registerFileViewer,
   openFileViewer,
   isFileViewerOpen
-} = require("./modkit/fileviewer/window");
+} = require("./modkit/versionconfig/window");
 const {
   registerDesktop,
   openDesktop
@@ -220,28 +220,29 @@ app.whenReady().then(() => {
     creditsFile: path.join(appRoot, "mod-credits", "credits.xml"),
     fontDir: path.join(appRoot, "font"),
     versionsFile: path.join(appRoot, "versions.xml"),
+    imgDir: path.join(appRoot, "img"),
   });
 
   registerDesktop(ipcMain, {
     BrowserWindow,
     tools: [
       {
-        id: "fileviewer",
-        label: "File Viewer",
-        icon: "fileviewericon.png",
+        id: "versionconfig",
+        label: "Version Config",
+        icon: "versionconfigicon.png",
         launch: (BW) => openFileViewer(BW),
         isRunning: () => isFileViewerOpen()
       },
       {
         id: "animeeditor",
-        label: "Anime Editor",
+        label: "unAnimate",
         icon: "animeeditoricon.png",
         launch: (BW) => openAnimeEditor(BW),
         isRunning: () => isAnimeEditorOpen()
       },
       {
         id: "unconfig",
-        label: "Config",
+        label: "unConfig",
         icon: "unconfigicon.png"
       }
     ]
