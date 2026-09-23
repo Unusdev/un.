@@ -72,8 +72,8 @@ document.addEventListener("DOMContentLoaded", () => {
             align-items:center;
             justify-content:center;
             background:rgba(0,0,0,.45);
-            backdrop-filter:blur(14px);
-            -webkit-backdrop-filter:blur(14px);
+            backdrop-filter:var(--glass-blur, blur(14px));
+            -webkit-backdrop-filter:var(--glass-blur, blur(14px));
             opacity:0;
             pointer-events:none;
             transition:opacity .35s cubic-bezier(.22,1,.36,1);
@@ -86,7 +86,9 @@ document.addEventListener("DOMContentLoaded", () => {
         max-width:90vw;
         padding:42px;
         box-sizing:border-box;
-        background:rgba(30,30,32,.92);
+        background:var(--glass-dark-pop, rgba(30,30,32,.92));
+        backdrop-filter:var(--glass-blur, blur(14px));
+        -webkit-backdrop-filter:var(--glass-blur, blur(14px));
         color:white;
         text-align:center;
         border:1px solid rgba(255,255,255,.12);

@@ -87,6 +87,35 @@
 
     <section class="card">
       <div class="card-head">
+        <h2>Frosted Glass</h2>
+        <p>Controls the blur behind popups and menus. Set to 0 to disable it completely. Restart Incredibox to see it applied.</p>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label for="glassBlurSlider">Blur Amount — <span id="glassBlurValue">0</span>px</label>
+          <input type="range" id="glassBlurSlider" min="0" max="40" step="1" value="0">
+        </div>
+        <p class="warn-text" id="glassBlurWarning">⚠ MIGHT LAG</p>
+
+        <div class="field">
+          <label for="glassTransparencySlider">Transparency — <span id="glassTransparencyValue">0</span>%</label>
+          <input type="range" id="glassTransparencySlider" min="0" max="100" step="1" value="0">
+        </div>
+
+        <div class="glass-preview-frame">
+          <div class="glass-preview-text">Can You Read Me?</div>
+          <div class="glass-preview-panel" id="glassPreviewPanel"></div>
+        </div>
+
+        <div class="card-footer">
+          <button class="btn btn-primary" id="applyGlassBtn">Apply</button>
+          <p class="status" id="glassStatus"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
         <h2>Font Style</h2>
         <p>Pick the font used throughout the game. Any file already sitting in the font folder shows up automatically — or add your own. Restart Incredibox to see it applied.</p>
       </div>

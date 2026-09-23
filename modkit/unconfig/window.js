@@ -355,6 +355,129 @@ function registerUnconfig(ipcMain, options = {}) {
   });
 
   // ---------------------------------------------------------------
+  // Frosted glass blur intensity
+  // ---------------------------------------------------------------
+
+  const GLASS_BLUR_RE = /(--glass-blur:\s*blur\()(\d+)(px\))/;
+  const GLASS_BLUR_MAX = 40;
+
+  ipcMain.handle('unconfig:get-glass-blur', () => {
+    try {
+      const css = fs.readFileSync(cssFile, 'utf8');
+      const match = css.match(GLASS_BLUR_RE);
+      return { ok: true, px: match ? parseInt(match[2], 10) : 18 };
+    } catch (err) {
+      console.error('[unconfig] failed to read glass blur:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-glass-blur', (event, { px } = {}) => {
+    const n = Math.round(Number(px));
+    if (!Number.isFinite(n) || n < 0 || n > GLASS_BLUR_MAX) {
+      return { ok: false, error: `Enter a value between 0 and ${GLASS_BLUR_MAX}.` };
+    }
+    try {
+      const css = fs.readFileSync(cssFile, 'utf8');
+      if (!GLASS_BLUR_RE.test(css)) {
+        return { ok: false, error: 'Could not find --glass-blur in the stylesheet.' };
+      }
+      const updated = css.replace(GLASS_BLUR_RE, `$1${n}$3`);
+      fs.writeFileSync(cssFile, updated, 'utf8');
+      return { ok: true, px: n };
+    } catch (err) {
+      console.error('[unconfig] failed to set glass blur:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  // ---------------------------------------------------------------
+  // Frosted glass transparency
+  // ---------------------------------------------------------------
+
+  const GLASS_ALPHA_KEYS = {
+    lightBac: '--glass-light-bac',
+    lightPop: '--glass-light-pop',
+    darkBac: '--glass-dark-bac',
+    darkPop: '--glass-dark-pop'
+  };
+
+  const GLASS_ALPHA_DEFAULTS = {
+    lightBac: 0.42,
+    lightPop: 0.50,
+    darkBac: 0.60,
+    darkPop: 0.78
+  };
+
+  const GLASS_TRANSPARENCY_RE = {
+    lightBac: /(--glass-light-bac:\s*rgba\(\s*250\s*,\s*250\s*,\s*250\s*,\s*)[0-9.]+(\s*\))/,
+    lightPop: /(--glass-light-pop:\s*rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*)[0-9.]+(\s*\))/,
+    darkBac: /(--glass-dark-bac:\s*rgba\(\s*24\s*,\s*24\s*,\s*24\s*,\s*)[0-9.]+(\s*\))/,
+    darkPop: /(--glass-dark-pop:\s*rgba\(\s*30\s*,\s*30\s*,\s*30\s*,\s*)[0-9.]+(\s*\))/
+  };
+
+  ipcMain.handle('unconfig:get-glass-transparency', () => {
+    try {
+      const css = fs.readFileSync(cssFile, 'utf8');
+      const match = css.match(GLASS_TRANSPARENCY_RE.lightBac);
+      const defaultAlpha = GLASS_ALPHA_DEFAULTS.lightBac;
+      const alpha = match
+        ? parseFloat(match[0].match(/[0-9.]+(?=\s*\))/)[0])
+        : defaultAlpha;
+
+      // Inverse of the mapping used in set-glass-transparency below:
+      // alpha = 1 - (t/100) * (1 - defaultAlpha)
+      const denom = 1 - defaultAlpha;
+      const transparency = denom > 0 ? Math.round(((1 - alpha) / denom) * 100) : 0;
+
+      return {
+        ok: true,
+        transparency: Math.max(0, Math.min(100, transparency))
+      };
+    } catch (err) {
+      console.error('[unconfig] failed to read glass transparency:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  // 0 = fully opaque (alpha 1) for every glass variable, so the panel
+  // completely covers whatever's behind it. 100 = each variable's own
+  // shipped default alpha, so the original frosted-glass look (and the
+  // intentional layering between backdrop vs card, light vs dark) is
+  // fully restored at max transparency rather than flattened to one
+  // shared value. Values in between interpolate linearly per variable.
+  ipcMain.handle('unconfig:set-glass-transparency', (event, { transparency } = {}) => {
+    const t = Math.round(Number(transparency));
+
+    if (!Number.isFinite(t) || t < 0 || t > 100) {
+      return { ok: false, error: 'Enter a transparency value between 0 and 100.' };
+    }
+
+    try {
+      const css = fs.readFileSync(cssFile, 'utf8');
+      const ratio = t / 100;
+
+      let updated = css;
+
+      for (const [key, re] of Object.entries(GLASS_TRANSPARENCY_RE)) {
+        if (!re.test(updated)) {
+          return { ok: false, error: `Could not find ${GLASS_ALPHA_KEYS[key]} in the stylesheet.` };
+        }
+        const defaultAlpha = GLASS_ALPHA_DEFAULTS[key];
+        const alpha = (1 - ratio * (1 - defaultAlpha)).toFixed(2);
+        updated = updated.replace(re, `$1${alpha}$2`);
+      }
+
+      fs.writeFileSync(cssFile, updated, 'utf8');
+
+      return { ok: true, transparency: t };
+    } catch (err) {
+      console.error('[unconfig] failed to set glass transparency:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  // ---------------------------------------------------------------
   // Text & labels (baseline, tagline, version headline/joy, dark mode label)
   // ---------------------------------------------------------------
 

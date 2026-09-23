@@ -7,20 +7,12 @@ const {
   ipcMain
 } = require("electron");
 const path = require("path");
-const {
-  registerFileViewer,
-  openFileViewer,
-  isFileViewerOpen
-} = require("./modkit/versionconfig/window");
+const { registerFileViewer } = require("./modkit/versionconfig/window");
 const {
   registerDesktop,
   openDesktop
 } = require("./modkit/desktop/window");
-const {
-  registerAnimeEditor,
-  openAnimeEditor,
-  isAnimeEditorOpen
-} = require("./modkit/animeeditor/window");
+const { registerAnimeEditor } = require("./modkit/animeeditor/window");
 const { registerUnconfig } = require("./modkit/unconfig/window");
 
 let mainWindow;
@@ -229,16 +221,12 @@ app.whenReady().then(() => {
       {
         id: "versionconfig",
         label: "Version Config",
-        icon: "versionconfigicon.png",
-        launch: (BW) => openFileViewer(BW),
-        isRunning: () => isFileViewerOpen()
+        icon: "versionconfigicon.png"
       },
       {
         id: "animeeditor",
         label: "unAnimate",
-        icon: "animeeditoricon.png",
-        launch: (BW) => openAnimeEditor(BW),
-        isRunning: () => isAnimeEditorOpen()
+        icon: "animeeditoricon.png"
       },
       {
         id: "unconfig",
