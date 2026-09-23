@@ -9,12 +9,12 @@
     --col-blue-light1: #2772d8;
     --darkmode-bck: #121212;
 
-    --glass-blur: blur(7px) saturate(160%);
-    --glass-light-bac: rgba(250, 250, 250, 0.23);
-    --glass-light-pop: rgba(255, 255, 255, 0.23);
+    --glass-blur: blur(2px) saturate(160%);
+    --glass-light-bac: rgba(250, 250, 250, 0.88);
+    --glass-light-pop: rgba(255, 255, 255, 0.90);
     --glass-light-border: rgba(255, 255, 255, .75);
-    --glass-dark-bac: rgba(24, 24, 24, 0.23);
-    --glass-dark-pop: rgba(30, 30, 30, 0.23);
+    --glass-dark-bac: rgba(24, 24, 24, 0.92);
+    --glass-dark-pop: rgba(30, 30, 30, 0.96);
     --glass-dark-border: rgba(255, 255, 255, .09)
 }
 
@@ -2487,11 +2487,11 @@ body.miniPlayer #lock-pause .bt .bck {
 #lock-all {
     pointer-events: none;
     visibility: hidden;
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
-    width: 100%;
-    height: 100%;
+    width: 100vw;
+    height: 100vh;
     z-index: 6
 }
 
@@ -2503,12 +2503,18 @@ body.miniPlayer #lock-pause .bt .bck {
 #lock-pause {
     visibility: hidden;
     pointer-events: none;
-    position: absolute;
-    top: -20%;
-    left: -20%;
-    width: 140%;
-    height: 140%;
-    background: rgba(0, 0, 0, .4)
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: var(--glass-light-bac);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.darkmode #lock-pause {
+    background-color: var(--glass-dark-bac);
 }
 
 .fluid #lock-pause {
@@ -2539,7 +2545,7 @@ body.miniPlayer #lock-pause .bt .bck {
 #lock-pause #bt-resume {
     width: 60px;
     height: 60px;
-    margin: -652px 0 0 900px;
+    margin: 0 32px 0 auto;
     border-radius: 50%;
     background-color: #fafafa
 }
@@ -8174,6 +8180,8 @@ body.ultrawide .box-popup.middle .flex {
 .vicon.clicked .bul {
     animation: bulPopIn 0.4s cubic-bezier(.34,1.56,.64,1) 0.08s both;
 }
+
+
 
 
 

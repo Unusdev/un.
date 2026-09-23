@@ -11,10 +11,16 @@ document.addEventListener("DOMContentLoaded", () => {
     let content = null;
     let isAnimating = false;
 
+    // Bounds for the credits image container — actual image aspect ratio
+    // is used within these limits, so square/portrait/panoramic images
+    // all size sensibly instead of being forced into one fixed shape.
+    const MAX_IMG_HEIGHT = 380;
+    const MIN_IMG_HEIGHT = 120;
+
     async function loadCredits() {
         if (pages.length) return;
 
-        const response = await fetch("mod-credits/credits.xml");
+        const response = await fetch("mod-credits/credits.xml", { cache: "no-store" });
 
         if (!response.ok) {
             throw new Error(`Failed to load credits.xml: ${response.status}`);
@@ -71,7 +77,7 @@ document.addEventListener("DOMContentLoaded", () => {
             display:flex;
             align-items:center;
             justify-content:center;
-            background:rgba(0,0,0,.45);
+            background:var(--glass-dark-bac, rgba(24,24,24,1));
             backdrop-filter:var(--glass-blur, blur(14px));
             -webkit-backdrop-filter:var(--glass-blur, blur(14px));
             opacity:0;
@@ -225,17 +231,61 @@ document.addEventListener("DOMContentLoaded", () => {
         image.innerHTML = "";
 
         if (!page.noImage && page.image) {
-            image.innerHTML = `
-                <img src="${page.image}" style="
-                    display:block;
-                    width:100%;
-                    aspect-ratio:16/9;
-                    object-fit:contain;
-                    border-radius:14px;
-                    margin:0 auto 22px;
-                    box-shadow:0 12px 30px rgba(0,0,0,.3);
-                ">
+            const wrapper = document.createElement("div");
+
+            wrapper.style.cssText = `
+                position:relative;
+                width:100%;
+                height:${MIN_IMG_HEIGHT}px;
+                margin:0 auto 22px;
+                border-radius:14px;
+                overflow:hidden;
+                background:rgba(255,255,255,.04);
+                box-shadow:0 12px 30px rgba(0,0,0,.3);
+                display:flex;
+                align-items:center;
+                justify-content:center;
+                transition:height .3s cubic-bezier(.22,1,.36,1);
             `;
+
+            const img = document.createElement("img");
+
+            img.style.cssText = `
+                display:block;
+                width:100%;
+                height:100%;
+                object-fit:contain;
+            `;
+
+            img.addEventListener("load", () => {
+                const ratio = img.naturalWidth / img.naturalHeight;
+                if (!ratio) return;
+
+                const maxWidth = image.clientWidth || image.offsetWidth || wrapper.clientWidth || 514;
+
+                let w = maxWidth;
+                let h = w / ratio;
+
+                if (h > MAX_IMG_HEIGHT) {
+                    h = MAX_IMG_HEIGHT;
+                    w = h * ratio;
+                } else if (h < MIN_IMG_HEIGHT) {
+                    h = MIN_IMG_HEIGHT;
+                    w = Math.min(h * ratio, maxWidth);
+                }
+
+                wrapper.style.width = `${w}px`;
+                wrapper.style.height = `${h}px`;
+            });
+
+            img.addEventListener("error", () => {
+                wrapper.style.display = "none";
+            });
+
+            img.src = page.image + (page.image.includes("?") ? "&" : "?") + "t=" + Date.now();
+
+            wrapper.appendChild(img);
+            image.appendChild(wrapper);
         }
     }
 
