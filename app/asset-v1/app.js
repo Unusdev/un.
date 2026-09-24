@@ -9,6 +9,11 @@ var app=new function(){
     this.totalframe=328,
     this.nbpolo=7,
     this.pictoRowMax=1,
+    this.homeVersionText=[
+        { text: "MODDING   ", color: "FF7B00", bold: !0, italic: !1, font: "Sf Mono" },
+        { text: "   Build ", color: "FFBA6B", bold: !1, italic: !0, font: "" },
+        { text: "     template", color: "FFFFFF", bold: !1, italic: !1, font: "Sf Mono" }
+    ],
     this.pictoRows=[1],
     this.nbloopbonus=3,
     this.bonusloopA=!0,

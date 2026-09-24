@@ -9,12 +9,12 @@
     --col-blue-light1: #2772d8;
     --darkmode-bck: #121212;
 
-    --glass-blur: blur(2px) saturate(160%);
-    --glass-light-bac: rgba(250, 250, 250, 0.88);
-    --glass-light-pop: rgba(255, 255, 255, 0.90);
+    --glass-blur: blur(10px) saturate(160%);
+    --glass-light-bac: rgba(250, 250, 250, 0.85);
+    --glass-light-pop: rgba(255, 255, 255, 0.88);
     --glass-light-border: rgba(255, 255, 255, .75);
-    --glass-dark-bac: rgba(24, 24, 24, 0.92);
-    --glass-dark-pop: rgba(30, 30, 30, 0.96);
+    --glass-dark-bac: rgba(24, 24, 24, 0.90);
+    --glass-dark-pop: rgba(30, 30, 30, 0.95);
     --glass-dark-border: rgba(255, 255, 255, .09)
 }
 
@@ -116,7 +116,31 @@ html {
     font-family: ralewayregular, Sans-Serif;
     font-size: 14px;
     overflow: hidden;
-    visibility: hidden
+    visibility: hidden;
+    cursor: url('../img/idlecursor.png') 3 2, auto;
+}
+
+/* Custom cursor set. Idle = default arrow above. Click = pointing
+   hand on anything clickable. Holding = grabbing fist while a picto
+   is being dragged, hooked into the game's own .drag class so it
+   needs no JS - main.min.js already adds/removes .drag itself. */
+html body .mouseEvent .bt,
+html body .mouseEvent .bt-mini,
+html body .mouseEvent .tab,
+html body .mouseEvent .bt-onoff,
+html body .mouseEvent .bt-onofftext,
+html body .mouseEvent a,
+html body .mouseEvent [onclick] {
+    cursor: url('../img/clickcursor.png') 2 1, pointer;
+}
+
+#game #box-bottom #box-picto .picto.drag,
+#game #box-bottom #box-picto .picto.drag * {
+    cursor: url('../img/holdingcursor.png') 10 10, grabbing !important;
+}
+
+#game #box-bottom #box-picto .picto {
+    cursor: url('../img/holdingcursor.png') 10 10, -webkit-grab;
 }
 
 body {
@@ -1070,7 +1094,16 @@ body.miniPlayer #lock-pause .bt .bck {
     width: 255px;
     margin-left: -127.5px;
     opacity: 0;
-    background-size: 100%
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: ralewaymedium, Sans-Serif;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #828282;
+    pointer-events: none;
 }
 
 #home #img-version.animate {
@@ -5129,6 +5162,63 @@ video::-webkit-media-controls {
         0 1px 2px rgba(0,0,0,.3),
         0 8px 24px rgba(0,0,0,.45),
         0 24px 48px rgba(0,0,0,.35)
+}
+
+/* Buttons sitting on a glass popup surface get their own glass
+   treatment tied to the same --glass-* variables, so they visually
+   stay part of the same surface as the popup responds to the
+   Frosted Glass transparency/blur settings, instead of looking like
+   solid opaque shapes floating on top of a variable-opacity panel.
+   Scoped to .box-popup only - buttons elsewhere (home screen, top
+   bar, mixlist rows) are untouched and stay solid on purpose. */
+.box-popup .bt-mini {
+    background-color: var(--glass-light-pop);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-light-border);
+    color: #5a5a5a;
+}
+
+.darkmode .box-popup .bt-mini {
+    background-color: var(--glass-dark-pop);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-dark-border);
+    color: #ddd;
+}
+
+.box-popup .bt-mini:active,
+.mouseEvent .box-popup .bt-mini:hover {
+    background-color: var(--glass-light-bac);
+}
+
+.darkmode .box-popup .bt-mini:active,
+.mouseEvent .darkmode .box-popup .bt-mini:hover {
+    background-color: var(--glass-dark-bac);
+}
+
+.box-popup .bt .bck {
+    background-color: var(--glass-light-pop);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-light-border);
+}
+
+.darkmode .box-popup .bt .bck {
+    background-color: var(--glass-dark-pop);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-dark-border);
+}
+
+.box-popup .bt:active .bck,
+.mouseEvent .box-popup .bt:hover .bck {
+    background-color: var(--glass-light-bac);
+}
+
+.darkmode .box-popup .bt:active .bck,
+.mouseEvent .darkmode .box-popup .bt:hover .bck {
+    background-color: var(--glass-dark-bac);
 }
 
 .box-popup .box .pop span.icon {

@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('fileviewer', {
 
 contextBridge.exposeInMainWorld('versionmaker', {
   listVersions: () => ipcRenderer.invoke('versionmaker:list-versions'),
+  listFonts: () => ipcRenderer.invoke('versionmaker:list-fonts'),
+  getHomeVersionText: (versionId) => ipcRenderer.invoke('versionmaker:get-home-version-text', { versionId }),
+  setHomeVersionText: (versionId, segments) => ipcRenderer.invoke('versionmaker:set-home-version-text', { versionId, segments }),
   getVersionDetail: (versionId) => ipcRenderer.invoke('versionmaker:get-version-detail', { versionId }),
   addBeat: (versionId) => ipcRenderer.invoke('versionmaker:add-beat', { versionId }),
   removeBeat: (versionId) => ipcRenderer.invoke('versionmaker:remove-beat', { versionId }),

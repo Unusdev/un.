@@ -4,6 +4,8 @@ const state = {
   selectedVersion: null,
   versionDetail: null,
   currentPoloIndex: null,
+  hvtSegments: [],
+  hvtFonts: [],
 };
 
 let hasWarnedBeatRemoval = false;
@@ -62,6 +64,11 @@ const els = {
   miscImgGrid: document.getElementById('miscImgGrid'),
   miscSplashGrid: document.getElementById('miscSplashGrid'),
   miscVideoGrid: document.getElementById('miscVideoGrid'),
+  hvtSegments: document.getElementById('hvtSegments'),
+  hvtAddSegmentBtn: document.getElementById('hvtAddSegmentBtn'),
+  hvtPreview: document.getElementById('hvtPreview'),
+  hvtSaveBtn: document.getElementById('hvtSaveBtn'),
+  hvtStatus: document.getElementById('hvtStatus'),
 
   configVersionLabel: document.getElementById('configVersionLabel'),
   configIdentityFields: document.getElementById('configIdentityFields'),
@@ -499,6 +506,8 @@ async function openMisc() {
   renderMiscGroup('img', els.miscImgGrid, res.groups.img);
   renderMiscGroup('splash', els.miscSplashGrid, res.groups.splash);
   renderMiscGroup('video', els.miscVideoGrid, res.groups.video);
+
+  loadHomeVersionText();
 }
 
 function miscPreviewId(folder, groupId) {
@@ -531,6 +540,121 @@ function renderMiscGroup(folder, gridEl, groups) {
     card.querySelector('.misc-replace-btn').addEventListener('click', () => replaceMiscAsset(folder, g, card));
   });
 }
+
+async function loadHomeVersionText() {
+  const [fonts, textRes] = await Promise.all([
+    window.versionmaker.listFonts(),
+    window.versionmaker.getHomeVersionText(state.selectedVersion.id),
+  ]);
+  state.hvtFonts = Array.isArray(fonts) ? fonts : [];
+  state.hvtSegments = (textRes && textRes.ok && textRes.segments.length)
+    ? textRes.segments
+    : [{ text: '', color: 'FFFFFF', bold: false, italic: false, font: '' }];
+  setStatus(els.hvtStatus, '');
+  renderHvtSegments();
+  renderHvtPreview();
+}
+
+function renderHvtSegments() {
+  els.hvtSegments.innerHTML = '';
+  state.hvtSegments.forEach((seg, i) => {
+    const row = document.createElement('div');
+    row.className = 'hvt-segment-row';
+    const fontOptions = ['<option value="">System Default</option>']
+      .concat(state.hvtFonts.map((f) => `<option value="${f}"${seg.font === f ? ' selected' : ''}>${f}</option>`))
+      .join('');
+    row.innerHTML = `
+      <input type="text" class="config-input hvt-text-input" placeholder="Text" value="${(seg.text || '').replace(/"/g, '&quot;')}">
+      <select class="config-input hvt-font-select">${fontOptions}</select>
+      <button type="button" class="hvt-style-btn hvt-bold-btn${seg.bold ? ' active' : ''}" title="Bold"><b>B</b></button>
+      <button type="button" class="hvt-style-btn hvt-italic-btn${seg.italic ? ' active' : ''}" title="Italic"><i>I</i></button>
+      <input type="color" class="hvt-color-picker" value="#${seg.color.toLowerCase()}">
+      <div class="hex-field hvt-hex-field">
+        <span class="hex-prefix">#</span>
+        <input type="text" class="hvt-color-hex" maxlength="6" value="${seg.color.toUpperCase()}" spellcheck="false" autocomplete="off">
+      </div>
+      <button type="button" class="btn btn-ghost hvt-remove-btn"${state.hvtSegments.length <= 1 ? ' disabled' : ''}>&times;</button>
+    `;
+    els.hvtSegments.appendChild(row);
+
+    row.querySelector('.hvt-text-input').addEventListener('input', (e) => {
+      state.hvtSegments[i].text = e.target.value;
+      renderHvtPreview();
+    });
+    row.querySelector('.hvt-font-select').addEventListener('change', (e) => {
+      state.hvtSegments[i].font = e.target.value;
+      renderHvtPreview();
+    });
+    row.querySelector('.hvt-bold-btn').addEventListener('click', (e) => {
+      state.hvtSegments[i].bold = !state.hvtSegments[i].bold;
+      e.currentTarget.classList.toggle('active', state.hvtSegments[i].bold);
+      renderHvtPreview();
+    });
+    row.querySelector('.hvt-italic-btn').addEventListener('click', (e) => {
+      state.hvtSegments[i].italic = !state.hvtSegments[i].italic;
+      e.currentTarget.classList.toggle('active', state.hvtSegments[i].italic);
+      renderHvtPreview();
+    });
+    const colorPicker = row.querySelector('.hvt-color-picker');
+    const colorHex = row.querySelector('.hvt-color-hex');
+    colorPicker.addEventListener('input', () => {
+      colorHex.value = colorPicker.value.replace('#', '').toUpperCase();
+      state.hvtSegments[i].color = colorHex.value;
+      renderHvtPreview();
+    });
+    colorHex.addEventListener('input', () => {
+      const raw = colorHex.value.trim().replace('#', '').toUpperCase();
+      if (/^[0-9A-F]{6}$/.test(raw)) {
+        colorHex.classList.remove('invalid');
+        colorPicker.value = `#${raw.toLowerCase()}`;
+        state.hvtSegments[i].color = raw;
+        renderHvtPreview();
+      } else {
+        colorHex.classList.add('invalid');
+      }
+    });
+    row.querySelector('.hvt-remove-btn').addEventListener('click', () => {
+      if (state.hvtSegments.length <= 1) return;
+      state.hvtSegments.splice(i, 1);
+      renderHvtSegments();
+      renderHvtPreview();
+    });
+  });
+}
+
+function renderHvtPreview() {
+  els.hvtPreview.innerHTML = '';
+  state.hvtSegments.forEach((seg) => {
+    const span = document.createElement('span');
+    span.textContent = seg.text;
+    span.style.color = `#${seg.color}`;
+    if (seg.bold) span.style.fontWeight = '800';
+    if (seg.italic) span.style.fontStyle = 'italic';
+    if (seg.font) span.style.fontFamily = `"${seg.font}", sans-serif`;
+    els.hvtPreview.appendChild(span);
+  });
+}
+
+els.hvtAddSegmentBtn.addEventListener('click', () => {
+  state.hvtSegments.push({ text: '', color: 'FFFFFF', bold: false, italic: false, font: '' });
+  renderHvtSegments();
+  renderHvtPreview();
+});
+
+els.hvtSaveBtn.addEventListener('click', async () => {
+  setStatus(els.hvtStatus, 'Saving\u2026');
+  els.hvtSaveBtn.disabled = true;
+  const res = await window.versionmaker.setHomeVersionText(state.selectedVersion.id, state.hvtSegments);
+  els.hvtSaveBtn.disabled = false;
+  if (res.ok) {
+    state.hvtSegments = res.segments;
+    renderHvtSegments();
+    renderHvtPreview();
+    setStatus(els.hvtStatus, 'Saved \u2713', 'ok');
+  } else {
+    setStatus(els.hvtStatus, res.error || 'Failed to save.', 'err');
+  }
+});
 
 async function loadMiscPreview(folder, g, previewId) {
   const el = document.getElementById(previewId);

@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { dialog, BrowserWindow } = require('electron');
+const { dialog, BrowserWindow, nativeImage } = require('electron');
 
 const DARK_COLOR_VAR = '--darkmode-bck';
 const HEX_RE = /^#[0-9A-Fa-f]{3}$|^#[0-9A-Fa-f]{6}$/;
@@ -154,6 +154,19 @@ function parseFontFaces(css) {
   return blocks;
 }
 
+function bustCursorCacheInCss(cssFile, file) {
+  try {
+    let css = fs.readFileSync(cssFile, 'utf8');
+    const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\function slugifyFamilyName(name) {');
+    const re = new RegExp(`url\\('\\.\\./img/${escaped}(?:\\?v=\\d+)?'\\)`, 'g');
+    if (!re.test(css)) return;
+    const updated = css.replace(re, `url('../img/${file}?v=${Date.now()}')`);
+    fs.writeFileSync(cssFile, updated, 'utf8');
+  } catch (err) {
+    console.error('[unconfig] failed to bust cursor cache for', file, err);
+  }
+}
+
 function slugifyFamilyName(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'customfont';
 }
@@ -185,11 +198,15 @@ function registerUnconfig(ipcMain, options = {}) {
     { key: 'switchCasque', file: 'switch-casque.svg', label: 'Headphone Icon' },
     { key: 'btBonus', file: 'bt-bonus.svg', label: 'Bonus Button Icon' },
     { key: 'gameOmbre', file: 'game-ombre.svg', label: 'Picto Row Shadow' },
+    { key: 'clickCursor', file: 'clickcursor.png', label: 'Click Cursor', size: { width: 20, height: 21 } },
+    { key: 'holdingCursor', file: 'holdingcursor.png', label: 'Holding Cursor', size: { width: 20, height: 18 } },
+    { key: 'idleCursor', file: 'idlecursor.png', label: 'Idle Cursor', size: { width: 18, height: 26 } },
   ];
 
   function imageAssetPaths(file) {
     const main = path.join(imgDir, file);
-    const backup = path.join(imgDir, file.replace(/\.svg$/i, '.default.svg'));
+    const ext = path.extname(file);
+    const backup = path.join(imgDir, file.slice(0, -ext.length) + '.default' + ext);
     return { main, backup };
   }
 
@@ -359,7 +376,7 @@ function registerUnconfig(ipcMain, options = {}) {
   // ---------------------------------------------------------------
 
   const GLASS_BLUR_RE = /(--glass-blur:\s*blur\()(\d+)(px\))/;
-  const GLASS_BLUR_MAX = 40;
+  const GLASS_BLUR_MAX = 25;
 
   ipcMain.handle('unconfig:get-glass-blur', () => {
     try {
@@ -792,16 +809,36 @@ function registerUnconfig(ipcMain, options = {}) {
     const asset = IMAGE_ASSETS.find((a) => a.key === key);
     if (!asset) return { ok: false, error: 'Unknown image asset.' };
     const win = BrowserWindow.fromWebContents(event.sender);
+    const isCursor = !!asset.size;
     const result = await dialog.showOpenDialog(win, {
       title: `Choose ${asset.label}`,
       properties: ['openFile'],
-      filters: [{ name: 'SVG Image', extensions: ['svg'] }],
+      filters: isCursor
+        ? [{ name: 'Cursor Image', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+        : [{ name: 'SVG Image', extensions: ['svg'] }],
     });
     if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
     try {
       ensureImageBackup(asset.file);
       const { main } = imageAssetPaths(asset.file);
-      fs.copyFileSync(result.filePaths[0], main);
+
+      if (isCursor) {
+        // Force the picked image into the cursor's native box - small
+        // source images scale up, big ones scale down, non-uniformly
+        // if needed, same as nativeImage.resize({width,height}) does
+        // when both dimensions are given.
+        const img = nativeImage.createFromPath(result.filePaths[0]);
+        const resized = img.resize({
+          width: asset.size.width,
+          height: asset.size.height,
+          quality: 'best',
+        });
+        fs.writeFileSync(main, resized.toPNG());
+        bustCursorCacheInCss(cssFile, asset.file);
+      } else {
+        fs.copyFileSync(result.filePaths[0], main);
+      }
+
       return { ok: true, previewSrc: 'file://' + main.replace(/\\/g, '/') + '?t=' + Date.now() };
     } catch (err) {
       console.error('[unconfig] failed to set image asset:', err);
@@ -837,6 +874,7 @@ function registerUnconfig(ipcMain, options = {}) {
       const { main, backup } = imageAssetPaths(asset.file);
       if (!fs.existsSync(backup)) return { ok: false, error: 'No original was saved yet.' };
       fs.copyFileSync(backup, main);
+      if (asset.size) bustCursorCacheInCss(cssFile, asset.file);
       return { ok: true, previewSrc: 'file://' + main.replace(/\\/g, '/') + '?t=' + Date.now() };
     } catch (err) {
       console.error('[unconfig] failed to restore image asset:', err);
