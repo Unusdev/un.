@@ -611,3 +611,10 @@ p.status { margin: 8px 0 0; }
 }
 .hvt-preview { font-size: 18px; font-weight: 400; letter-spacing: 0.03em; text-align: center; }
 .hvt-footer { display: flex; align-items: center; gap: 12px; }
+
+.timing-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-faint);
+  line-height: 1.5;
+}

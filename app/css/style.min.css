@@ -5164,13 +5164,6 @@ video::-webkit-media-controls {
         0 24px 48px rgba(0,0,0,.35)
 }
 
-/* Buttons sitting on a glass popup surface get their own glass
-   treatment tied to the same --glass-* variables, so they visually
-   stay part of the same surface as the popup responds to the
-   Frosted Glass transparency/blur settings, instead of looking like
-   solid opaque shapes floating on top of a variable-opacity panel.
-   Scoped to .box-popup only - buttons elsewhere (home screen, top
-   bar, mixlist rows) are untouched and stay solid on purpose. */
 .box-popup .bt-mini {
     background-color: var(--glass-light-pop);
     backdrop-filter: var(--glass-blur);

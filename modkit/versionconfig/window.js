@@ -332,7 +332,7 @@ function splitArrayEntries(body) {
 }
 
 function formatBonusArrayLiteral(entries) {
-  if (!entries.length) return 'this.bonusarray = [];';
+  if (!entries.length) return 'this.bonusarray = []';
   const items = entries.map((e) => {
     const lines = Object.entries(e).map(([k, v]) => {
       let valLiteral;
@@ -343,7 +343,7 @@ function formatBonusArrayLiteral(entries) {
     }).join('\n');
     return `    {\n${lines}\n    }`;
   }).join(',\n');
-  return `this.bonusarray = [\n${items}\n  ];`;
+  return `this.bonusarray = [\n${items}\n  ]`;
 }
 
 function stripHashHex(v) {
@@ -1374,6 +1374,77 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
 
   ipcMain.handle('versionmaker:undo-misc-asset', (event, { versionId, folder, groupId }) => {
     const key = `misc:${versionId}:${folder}:${groupId}`;
+    const snapshot = undoStore.get(key);
+    if (!snapshot) return { ok: false, error: 'Nothing to undo.' };
+    try {
+      restoreSnapshot(snapshot);
+      undoStore.delete(key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:get-app-icon', (event, { versionId }) => {
+    try {
+      const iconPath = resolveVersionPath(versionId, 'icon.png');
+      if (!fs.existsSync(iconPath)) return { ok: false, error: 'No icon.png found for this version.' };
+      const buf = fs.readFileSync(iconPath);
+      const img = nativeImage.createFromBuffer(buf);
+      const size = img.getSize();
+      return { ok: true, dataUrl: `data:image/png;base64,${buf.toString('base64')}`, width: size.width, height: size.height };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:replace-app-icon', async (event, { versionId }) => {
+    try {
+      const iconPath = resolveVersionPath(versionId, 'icon.png');
+      let targetWidth = 512;
+      let targetHeight = 512;
+      if (fs.existsSync(iconPath)) {
+        const existing = nativeImage.createFromPath(iconPath);
+        const size = existing.getSize();
+        if (size.width && size.height) {
+          targetWidth = size.width;
+          targetHeight = size.height;
+        }
+      }
+
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const result = await dialog.showOpenDialog(win, {
+        title: 'Choose App Icon',
+        properties: ['openFile'],
+        filters: [{ name: 'Image', extensions: ['png', 'jpg', 'jpeg'] }],
+      });
+      if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
+
+      const key = `icon:${versionId}`;
+      const snapshot = snapshotFiles([iconPath]);
+
+      const picked = nativeImage.createFromPath(result.filePaths[0]);
+      const resized = picked.resize({ width: targetWidth, height: targetHeight, quality: 'best' });
+      fs.mkdirSync(path.dirname(iconPath), { recursive: true });
+      fs.writeFileSync(iconPath, resized.toPNG());
+
+      undoStore.set(key, snapshot);
+      const buf = fs.readFileSync(iconPath);
+      return {
+        ok: true,
+        undoable: true,
+        width: targetWidth,
+        height: targetHeight,
+        dataUrl: `data:image/png;base64,${buf.toString('base64')}`,
+      };
+    } catch (err) {
+      console.error('[versionmaker] replace-app-icon failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:undo-app-icon', (event, { versionId }) => {
+    const key = `icon:${versionId}`;
     const snapshot = undoStore.get(key);
     if (!snapshot) return { ok: false, error: 'Nothing to undo.' };
     try {

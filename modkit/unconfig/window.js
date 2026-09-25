@@ -292,6 +292,66 @@ function registerUnconfig(ipcMain, options = {}) {
   // Background color - Dark Mode (single CSS custom property)
   // ---------------------------------------------------------------
 
+  function getCssVarColor(varName) {
+    const css = fs.readFileSync(cssFile, 'utf8');
+    const match = css.match(new RegExp(`${varName}\\s*:\\s*(#[0-9A-Fa-f]{3,6})`, 'i'));
+    return match ? match[1] : null;
+  }
+
+  function setCssVarColor(varName, hex) {
+    const css = fs.readFileSync(cssFile, 'utf8');
+    const re = new RegExp(`(${varName}\\s*:\\s*)(#[0-9A-Fa-f]{3,6})`, 'i');
+    if (!re.test(css)) {
+      throw new Error(`Couldn't find ${varName} in ${path.basename(cssFile)}.`);
+    }
+    const updated = css.replace(re, `$1${hex}`);
+    fs.writeFileSync(cssFile, updated, 'utf8');
+  }
+
+  ipcMain.handle('unconfig:get-button-color', () => {
+    try {
+      return { ok: true, hex: getCssVarColor('--col1') };
+    } catch (err) {
+      console.error('[unconfig] failed to read button color:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-button-color', (event, { hex } = {}) => {
+    if (typeof hex !== 'string' || !HEX_RE.test(hex)) {
+      return { ok: false, error: 'Not a valid hex color (use #rgb or #rrggbb).' };
+    }
+    try {
+      setCssVarColor('--col1', hex);
+      return { ok: true, hex };
+    } catch (err) {
+      console.error('[unconfig] failed to set button color:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:get-button-selected-color', () => {
+    try {
+      return { ok: true, hex: getCssVarColor('--col3') };
+    } catch (err) {
+      console.error('[unconfig] failed to read button selected color:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-button-selected-color', (event, { hex } = {}) => {
+    if (typeof hex !== 'string' || !HEX_RE.test(hex)) {
+      return { ok: false, error: 'Not a valid hex color (use #rgb or #rrggbb).' };
+    }
+    try {
+      setCssVarColor('--col3', hex);
+      return { ok: true, hex };
+    } catch (err) {
+      console.error('[unconfig] failed to set button selected color:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
   ipcMain.handle('unconfig:get-background-color', () => {
     try {
       const css = fs.readFileSync(cssFile, 'utf8');

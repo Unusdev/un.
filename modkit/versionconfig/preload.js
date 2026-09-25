@@ -57,6 +57,9 @@ contextBridge.exposeInMainWorld('versionmaker', {
     ipcRenderer.invoke('versionmaker:replace-polo-json', { versionId, index }),
 
   listMisc: (versionId) => ipcRenderer.invoke('versionmaker:list-misc', { versionId }),
+  getAppIcon: (versionId) => ipcRenderer.invoke('versionmaker:get-app-icon', { versionId }),
+  replaceAppIcon: (versionId) => ipcRenderer.invoke('versionmaker:replace-app-icon', { versionId }),
+  undoAppIcon: (versionId) => ipcRenderer.invoke('versionmaker:undo-app-icon', { versionId }),
   getMiscFile: (versionId, folder, fileName) =>
     ipcRenderer.invoke('versionmaker:get-misc-file', { versionId, folder, fileName }),
   replaceMiscAsset: (versionId, folder, groupId) =>

@@ -63,12 +63,15 @@ const els = {
   miscStatus: document.getElementById('miscStatus'),
   miscImgGrid: document.getElementById('miscImgGrid'),
   miscSplashGrid: document.getElementById('miscSplashGrid'),
-  miscVideoGrid: document.getElementById('miscVideoGrid'),
   hvtSegments: document.getElementById('hvtSegments'),
   hvtAddSegmentBtn: document.getElementById('hvtAddSegmentBtn'),
   hvtPreview: document.getElementById('hvtPreview'),
   hvtSaveBtn: document.getElementById('hvtSaveBtn'),
   hvtStatus: document.getElementById('hvtStatus'),
+  appIconPreview: document.getElementById('appIconPreview'),
+  appIconMeta: document.getElementById('appIconMeta'),
+  appIconReplaceBtn: document.getElementById('appIconReplaceBtn'),
+  appIconStatus: document.getElementById('appIconStatus'),
 
   configVersionLabel: document.getElementById('configVersionLabel'),
   configIdentityFields: document.getElementById('configIdentityFields'),
@@ -493,7 +496,6 @@ async function openMisc() {
   els.miscVersionLabel.textContent = state.selectedVersion.label;
   els.miscImgGrid.innerHTML = '';
   els.miscSplashGrid.innerHTML = '';
-  els.miscVideoGrid.innerHTML = '';
   setStatus(els.miscStatus, 'Loading\u2026');
 
   const res = await window.versionmaker.listMisc(state.selectedVersion.id);
@@ -505,9 +507,9 @@ async function openMisc() {
 
   renderMiscGroup('img', els.miscImgGrid, res.groups.img);
   renderMiscGroup('splash', els.miscSplashGrid, res.groups.splash);
-  renderMiscGroup('video', els.miscVideoGrid, res.groups.video);
 
   loadHomeVersionText();
+  loadAppIcon();
 }
 
 function miscPreviewId(folder, groupId) {
@@ -635,6 +637,43 @@ function renderHvtPreview() {
   });
 }
 
+async function loadAppIcon() {
+  setStatus(els.appIconStatus, '');
+  els.appIconMeta.textContent = '';
+  els.appIconPreview.removeAttribute('src');
+  const res = await window.versionmaker.getAppIcon(state.selectedVersion.id);
+  if (res.ok) {
+    els.appIconPreview.src = res.dataUrl;
+    els.appIconMeta.textContent = `${res.width} \u00d7 ${res.height}`;
+  } else {
+    els.appIconMeta.textContent = res.error || 'No icon found.';
+  }
+}
+
+els.appIconReplaceBtn.addEventListener('click', async () => {
+  setStatus(els.appIconStatus, '');
+  els.appIconReplaceBtn.disabled = true;
+  const res = await window.versionmaker.replaceAppIcon(state.selectedVersion.id);
+  els.appIconReplaceBtn.disabled = false;
+
+  if (res.canceled) return;
+  if (res.ok) {
+    els.appIconPreview.src = res.dataUrl;
+    els.appIconMeta.textContent = `${res.width} \u00d7 ${res.height}`;
+    setStatusWithUndo(els.appIconStatus, 'Replaced \u2713 (scaled to fit)', 'ok', async () => {
+      const undoRes = await window.versionmaker.undoAppIcon(state.selectedVersion.id);
+      if (undoRes.ok) {
+        setStatus(els.appIconStatus, 'Reverted \u2713', 'ok');
+        loadAppIcon();
+      } else {
+        setStatus(els.appIconStatus, undoRes.error || 'Could not undo.', 'err');
+      }
+    });
+  } else {
+    setStatus(els.appIconStatus, res.error || 'Failed to replace.', 'err');
+  }
+});
+
 els.hvtAddSegmentBtn.addEventListener('click', () => {
   state.hvtSegments.push({ text: '', color: 'FFFFFF', bold: false, italic: false, font: '' });
   renderHvtSegments();
@@ -704,10 +743,87 @@ const CONFIG_TEXT_FIELDS = [
   { key: 'version', label: 'Version', type: 'text' },
   { key: 'date', label: 'Date', type: 'text' },
 ];
-const CONFIG_TIMING_FIELDS = [
-  { key: 'looptime', label: 'Loop Time', hint: 'ms', type: 'number', min: 1 },
-  { key: 'totalframe', label: 'Total Frame', type: 'number', min: 1 },
-];
+const TIMING_FPS = 24;
+const TIMING_LOOPS = 2;
+
+function renderTimingConverter(container, meta) {
+  container.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div class="config-field">
+      <label class="config-field-label">Total Frames<span class="config-field-hint">frames</span></label>
+      <input type="number" class="config-input timing-frames-input" step="1" min="1" autocomplete="off">
+      <span class="status timing-frames-status"></span>
+    </div>
+    <div class="config-field">
+      <label class="config-field-label">Loop Time<span class="config-field-hint">ms</span></label>
+      <input type="number" class="config-input timing-looptime-input" step="1" min="1" autocomplete="off">
+      <span class="status timing-looptime-status"></span>
+    </div>
+    <p class="timing-note">Linked at ${TIMING_FPS} FPS \u00d7 ${TIMING_LOOPS} loops \u2014 editing one recalculates and saves the other.</p>
+  `;
+  container.appendChild(wrap);
+
+  const framesInput = wrap.querySelector('.timing-frames-input');
+  const looptimeInput = wrap.querySelector('.timing-looptime-input');
+  const framesStatus = wrap.querySelector('.timing-frames-status');
+  const looptimeStatus = wrap.querySelector('.timing-looptime-status');
+
+  let currentFrames = meta.totalframe;
+  let currentLooptime = meta.looptime;
+  framesInput.value = currentFrames;
+  looptimeInput.value = currentLooptime;
+
+  async function saveField(key, value, statusEl) {
+    const res = await window.versionmaker.setConfigField(state.selectedVersion.id, key, value);
+    if (res.ok) {
+      state.versionDetail.meta[key] = res.value;
+      setStatus(statusEl, 'Saved \u2713', 'ok');
+      return res.value;
+    }
+    setStatus(statusEl, res.error || 'Failed to save.', 'err');
+    return null;
+  }
+
+  async function commitFrames() {
+    const n = Math.round(Number(framesInput.value));
+    if (!Number.isFinite(n) || n < 1 || n === currentFrames) { framesInput.value = currentFrames; return; }
+    setStatus(framesStatus, 'Saving\u2026');
+    setStatus(looptimeStatus, 'Saving\u2026');
+
+    const savedFrames = await saveField('totalframe', n, framesStatus);
+    if (savedFrames === null) { framesInput.value = currentFrames; setStatus(looptimeStatus, ''); return; }
+    currentFrames = savedFrames;
+    framesInput.value = currentFrames;
+
+    const perLoopFrames = currentFrames / TIMING_LOOPS;
+    const ms = Math.round((perLoopFrames / TIMING_FPS) * 1000);
+    const savedMs = await saveField('looptime', ms, looptimeStatus);
+    if (savedMs !== null) { currentLooptime = savedMs; looptimeInput.value = currentLooptime; }
+  }
+
+  async function commitLooptime() {
+    const n = Math.round(Number(looptimeInput.value));
+    if (!Number.isFinite(n) || n < 1 || n === currentLooptime) { looptimeInput.value = currentLooptime; return; }
+    setStatus(looptimeStatus, 'Saving\u2026');
+    setStatus(framesStatus, 'Saving\u2026');
+
+    const savedMs = await saveField('looptime', n, looptimeStatus);
+    if (savedMs === null) { looptimeInput.value = currentLooptime; setStatus(framesStatus, ''); return; }
+    currentLooptime = savedMs;
+    looptimeInput.value = currentLooptime;
+
+    const seconds = currentLooptime / 1000;
+    const frames = Math.round(seconds * TIMING_FPS * TIMING_LOOPS);
+    const savedFrames = await saveField('totalframe', frames, framesStatus);
+    if (savedFrames !== null) { currentFrames = savedFrames; framesInput.value = currentFrames; }
+  }
+
+  framesInput.addEventListener('blur', commitFrames);
+  framesInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') framesInput.blur(); });
+  looptimeInput.addEventListener('blur', commitLooptime);
+  looptimeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') looptimeInput.blur(); });
+}
 const CONFIG_COLOR_FIELDS = [
   { key: 'colBck', label: 'Background' },
   { key: 'col0', label: 'Color 0' },
@@ -734,8 +850,7 @@ function renderConfigScreen() {
   els.configIdentityFields.innerHTML = '';
   CONFIG_TEXT_FIELDS.forEach((f) => renderTextConfigField(els.configIdentityFields, f, meta[f.key]));
 
-  els.configTimingFields.innerHTML = '';
-  CONFIG_TIMING_FIELDS.forEach((f) => renderTextConfigField(els.configTimingFields, f, meta[f.key]));
+  renderTimingConverter(els.configTimingFields, meta);
 
   els.configColorFields.innerHTML = '';
   CONFIG_COLOR_FIELDS.forEach((f) => renderColorConfigField(els.configColorFields, f, meta[f.key]));

@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('unconfig', {
   restoreDefaultMusic: () => ipcRenderer.invoke('unconfig:restore-default-music'),
 
   getDarkBackgroundColor: () => ipcRenderer.invoke('unconfig:get-background-color'),
+  getButtonColor: () => ipcRenderer.invoke('unconfig:get-button-color'),
+  setButtonColor: (hex) => ipcRenderer.invoke('unconfig:set-button-color', { hex }),
+  getButtonSelectedColor: () => ipcRenderer.invoke('unconfig:get-button-selected-color'),
+  setButtonSelectedColor: (hex) => ipcRenderer.invoke('unconfig:set-button-selected-color', { hex }),
   setDarkBackgroundColor: (hex) => ipcRenderer.invoke('unconfig:set-background-color', { hex }),
   getLightBackgroundColor: () => ipcRenderer.invoke('unconfig:get-light-background-color'),
   setLightBackgroundColor: (hex) => ipcRenderer.invoke('unconfig:set-light-background-color', { hex }),

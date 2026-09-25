@@ -147,9 +147,33 @@ const lightColorRow = wireColorRow({
   label: 'Light Mode',
 });
 
+const buttonColorRow = wireColorRow({
+  picker: document.getElementById('colorPickerButton'),
+  hexInput: document.getElementById('colorHexButton'),
+  swatch: document.getElementById('swatchButton'),
+  applyBtn: document.getElementById('applyColorButtonBtn'),
+  status: document.getElementById('colorStatusButton'),
+  getFn: () => window.unconfig.getButtonColor(),
+  setFn: (hex) => window.unconfig.setButtonColor(hex),
+  label: 'Button',
+});
+
+const buttonSelectedColorRow = wireColorRow({
+  picker: document.getElementById('colorPickerButtonSelected'),
+  hexInput: document.getElementById('colorHexButtonSelected'),
+  swatch: document.getElementById('swatchButtonSelected'),
+  applyBtn: document.getElementById('applyColorButtonSelectedBtn'),
+  status: document.getElementById('colorStatusButtonSelected'),
+  getFn: () => window.unconfig.getButtonSelectedColor(),
+  setFn: (hex) => window.unconfig.setButtonSelectedColor(hex),
+  label: 'Button Selected',
+});
+
 function loadColors() {
   darkColorRow.load();
   lightColorRow.load();
+  buttonColorRow.load();
+  buttonSelectedColorRow.load();
 }
 
 const fontSelect = document.getElementById('fontSelect');

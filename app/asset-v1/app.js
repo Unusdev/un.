@@ -4,13 +4,13 @@ var app=new function(){
     this.version="Incredibox V1",
     this.date="2026",
     this.folder="asset-v1/",
-    this.looptime=6857,
+    this.looptime=6833,
     this.bpm=140,
     this.totalframe=328,
     this.nbpolo=7,
     this.pictoRowMax=1,
     this.homeVersionText=[
-        { text: "MODDING   ", color: "FF7B00", bold: !0, italic: !1, font: "Sf Mono" },
+        { text: "MODDING     ", color: "FF7B00", bold: !0, italic: !1, font: "Sf Mono" },
         { text: "   Build ", color: "FFBA6B", bold: !1, italic: !0, font: "" },
         { text: "     template", color: "FFFFFF", bold: !1, italic: !1, font: "Sf Mono" }
     ],
@@ -38,7 +38,7 @@ var app=new function(){
         
         
     ],
-    this.bonusarray=[],
+    this.bonusarray = [],
     this.unlockerarray=[];
 
     for(var n=0,o=this.animearray.length;n<o;n++){
