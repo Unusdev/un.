@@ -6,7 +6,7 @@
   "author": "So Far So Good",
   "license": "So Far So Good",
   "dependencies": {
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "node-machine-id": "^1.1.12"
   },
   "devDependencies": {
