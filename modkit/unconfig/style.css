@@ -1,5 +1,5 @@
 :root {
-  --accent: #ffb545;
+  --accent: #a97ef2;
   --bg: #1c1c1e;
   --panel: rgba(255, 255, 255, 0.04);
   --panel-border: rgba(255, 255, 255, 0.08);
@@ -259,7 +259,7 @@ textarea.text-input {
 .btn:active { transform: scale(0.96); }
 .btn-primary {
   background: var(--accent);
-  color: #2a1a00;
+  color: #ffffff;
 }
 .btn-primary:hover { filter: brightness(1.08); }
 .btn-ghost {

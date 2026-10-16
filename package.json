@@ -6,9 +6,11 @@
   "author": "So Far So Good",
   "license": "So Far So Good",
   "dependencies": {
+    "archiver": "^7.0.1",
     "node-machine-id": "^1.1.12"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.0",
     "electron": "^43.4.0",
     "prettier": "3.9.6"
   },

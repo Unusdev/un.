@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="modes.css">
+</head>
+<body>
+<main>
+  <div class="seg" id="seg">
+    <button type="button" data-type="modbox" class="on">Modbox</button>
+    <button type="button" data-type="app">External app</button>
+  </div>
+  <div class="row" id="rowAsset"><label for="asset">Asset</label><select id="asset"></select></div>
+  <div class="row" id="rowName"><label for="name">Name</label><input id="name" type="text" spellcheck="false"></div>
+  <div class="row" id="rowTarget"><label>Target</label><span class="val">Windows x64 · zip</span></div>
+  <div class="row" id="rowRuntime"><label>Runtime</label><span id="runtime" class="val"></span></div>
+  <progress id="bar" max="100" value="0"></progress>
+  <div class="actions">
+    <button id="run" class="primary">Export</button>
+    <span id="status" class="status"></span>
+  </div>
+</main>
+<script src="renderer.js"></script>
+</body>
+</html>

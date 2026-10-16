@@ -12,6 +12,7 @@ const {
   registerDesktop,
   openDesktop
 } = require("./modkit/desktop/window");
+const { registerExport } = require("./modkit/export/window");
 const { registerAnimeEditor } = require("./modkit/animeeditor/window");
 const { registerUnconfig } = require("./modkit/unconfig/window");
 
@@ -214,6 +215,8 @@ app.whenReady().then(() => {
     versionsFile: path.join(appRoot, "versions.xml"),
     imgDir: path.join(appRoot, "img"),
   });
+
+  registerExport(ipcMain);
 
   registerDesktop(ipcMain, {
     BrowserWindow,

@@ -72,6 +72,7 @@ const DOCK_GAP = 12;
 const DOCK_PAD_X = 24;
 
 const PRELOADS = {
+  export: '../export/preload.js',
   versionconfig: '../versionconfig/preload.js',
   animeeditor: '../animeeditor/preload.js',
   unconfig: '../unconfig/preload.js',
