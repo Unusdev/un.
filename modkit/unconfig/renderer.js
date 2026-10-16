@@ -369,9 +369,6 @@ loadColors();
 loadFontInfo().then(() => loadVersionIcons());
 loadLangText();
 loadCredits();
-// ---------------------------------------------------------------
-// Version icons
-// ---------------------------------------------------------------
 
 const viconSelect = document.getElementById('viconSelect');
 const viconName = document.getElementById('viconName');
@@ -495,11 +492,6 @@ applyViconBtn.addEventListener('click', async () => {
   }
 });
 
-
-// ---------------------------------------------------------------
-// Menu music toggle
-// ---------------------------------------------------------------
-
 const musicToggleLabel = document.getElementById('musicToggleLabel');
 const musicToggleBtn = document.getElementById('musicToggleBtn');
 let menuMusicEnabled = true;
@@ -534,10 +526,6 @@ musicToggleBtn.addEventListener('click', async () => {
     musicToggleBtn.disabled = false;
   }
 });
-
-// ---------------------------------------------------------------
-// Image assets
-// ---------------------------------------------------------------
 
 const imageAssetsGrid = document.getElementById('imageAssetsGrid');
 
@@ -610,83 +598,5 @@ imageAssetsGrid.addEventListener('click', async (e) => {
   }
 });
 
-const glassBlurSlider = document.getElementById('glassBlurSlider');
-const glassBlurValue = document.getElementById('glassBlurValue');
-const glassBlurWarning = document.getElementById('glassBlurWarning');
-const glassPreviewPanel = document.getElementById('glassPreviewPanel');
-const glassTransparencySlider = document.getElementById('glassTransparencySlider');
-const glassTransparencyValue = document.getElementById('glassTransparencyValue');
-const applyGlassBtn = document.getElementById('applyGlassBtn');
-const glassStatus = document.getElementById('glassStatus');
-
-const GLASS_BLUR_LAG_THRESHOLD = 24; // px - above this, warn about possible lag
-
-function updateGlassPreview(px) {
-  glassBlurValue.textContent = px;
-  glassPreviewPanel.style.backdropFilter = `blur(${px}px)`;
-  glassPreviewPanel.style.webkitBackdropFilter = `blur(${px}px)`;
-  glassBlurWarning.classList.toggle('show', px > GLASS_BLUR_LAG_THRESHOLD);
-}
-
-// Matches the panel's own shipped default (style.css: rgba(0,0,0,.35))
-// so 100% on this preview lines up with what 100% actually produces
-// in-game, same as window.js's per-variable default interpolation.
-const GLASS_PREVIEW_DEFAULT_ALPHA = 0.35;
-
-function updateTransparencyPreview(t) {
-  glassTransparencyValue.textContent = t;
-  const ratio = t / 100;
-  const alpha = (1 - ratio * (1 - GLASS_PREVIEW_DEFAULT_ALPHA)).toFixed(2);
-  glassPreviewPanel.style.backgroundColor = `rgba(0, 0, 0, ${alpha})`;
-}
-
-glassBlurSlider.addEventListener('input', () => {
-  updateGlassPreview(Number(glassBlurSlider.value));
-});
-
-glassTransparencySlider.addEventListener('input', () => {
-  updateTransparencyPreview(Number(glassTransparencySlider.value));
-});
-
-applyGlassBtn.addEventListener('click', async () => {
-  setStatus(glassStatus, '');
-  applyGlassBtn.disabled = true;
-  try {
-    const [blurRes, transparencyRes] = await Promise.all([
-      window.unconfig.setGlassBlur(Number(glassBlurSlider.value)),
-      window.unconfig.setGlassTransparency(Number(glassTransparencySlider.value)),
-    ]);
-    if (blurRes.ok && transparencyRes.ok) {
-      setStatus(glassStatus, 'Frosted glass updated. Restart Incredibox to see it.', 'ok');
-    } else {
-      setStatus(glassStatus, blurRes.error || transparencyRes.error || 'Failed to apply.', 'err');
-    }
-  } finally {
-    applyGlassBtn.disabled = false;
-  }
-});
-
-async function loadGlassBlur() {
-  const res = await window.unconfig.getGlassBlur();
-  if (res.ok) {
-    glassBlurSlider.value = res.px;
-    updateGlassPreview(res.px);
-  } else {
-    setStatus(glassStatus, res.error || 'Could not read current blur.', 'err');
-  }
-}
-
-async function loadGlassTransparency() {
-  const res = await window.unconfig.getGlassTransparency();
-  if (res.ok) {
-    glassTransparencySlider.value = res.transparency;
-    updateTransparencyPreview(res.transparency);
-  } else {
-    setStatus(glassStatus, res.error || 'Could not read current transparency.', 'err');
-  }
-}
-
 loadMusicToggle();
 loadImageAssets();
-loadGlassBlur();
-loadGlassTransparency();

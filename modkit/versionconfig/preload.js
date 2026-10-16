@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('fileviewer', {
 
 contextBridge.exposeInMainWorld('versionmaker', {
   listVersions: () => ipcRenderer.invoke('versionmaker:list-versions'),
+  listFonts: () => ipcRenderer.invoke('versionmaker:list-fonts'),
+  getHomeVersionText: (versionId) => ipcRenderer.invoke('versionmaker:get-home-version-text', { versionId }),
+  setHomeVersionText: (versionId, segments) => ipcRenderer.invoke('versionmaker:set-home-version-text', { versionId, segments }),
   getVersionDetail: (versionId) => ipcRenderer.invoke('versionmaker:get-version-detail', { versionId }),
   addBeat: (versionId) => ipcRenderer.invoke('versionmaker:add-beat', { versionId }),
   removeBeat: (versionId) => ipcRenderer.invoke('versionmaker:remove-beat', { versionId }),
@@ -54,6 +57,9 @@ contextBridge.exposeInMainWorld('versionmaker', {
     ipcRenderer.invoke('versionmaker:replace-polo-json', { versionId, index }),
 
   listMisc: (versionId) => ipcRenderer.invoke('versionmaker:list-misc', { versionId }),
+  getAppIcon: (versionId) => ipcRenderer.invoke('versionmaker:get-app-icon', { versionId }),
+  replaceAppIcon: (versionId) => ipcRenderer.invoke('versionmaker:replace-app-icon', { versionId }),
+  undoAppIcon: (versionId) => ipcRenderer.invoke('versionmaker:undo-app-icon', { versionId }),
   getMiscFile: (versionId, folder, fileName) =>
     ipcRenderer.invoke('versionmaker:get-misc-file', { versionId, folder, fileName }),
   replaceMiscAsset: (versionId, folder, groupId) =>

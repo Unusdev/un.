@@ -54,6 +54,69 @@ function classifyExt(name) {
   return 'binary';
 }
 
+const FONT_FILE_RE = /\.(woff2?|ttf|otf)$/i;
+
+function listAvailableFonts() {
+  const appRoot = ROOTS.app;
+  if (!appRoot) return [];
+  const fontDir = path.join(appRoot, 'font');
+  let entries = [];
+  try {
+    entries = fs.readdirSync(fontDir);
+  } catch (_) {
+    return [];
+  }
+  const files = entries.filter((f) => FONT_FILE_RE.test(f));
+  const seen = new Set();
+  const families = [];
+  for (const file of files) {
+    const ext = path.extname(file);
+    const base = path.basename(file, ext)
+      .replace(/-webfont$/i, '')
+      .replace(/-(black|bold|medium|regular|thin|italic|light)$/i, '');
+    const family = base
+      .split(/[-_]/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+    if (seen.has(family)) continue;
+    seen.add(family);
+    families.push(family);
+  }
+  families.sort((a, b) => a.localeCompare(b));
+  return families;
+}
+
+const HOME_VERSION_TEXT_DEFAULT = [{ text: 'VERSION 1', color: 'FFFFFF', bold: false, italic: false, font: '' }];
+
+function normalizeHomeVersionSegments(raw) {
+  const arr = Array.isArray(raw) && raw.length ? raw : HOME_VERSION_TEXT_DEFAULT;
+  return arr.map((seg) => {
+    const hex = String((seg && seg.color) || '').replace(/^#/, '');
+    return {
+      text: seg && typeof seg.text === 'string' ? seg.text : '',
+      color: /^[0-9A-Fa-f]{6}$/.test(hex) ? hex.toUpperCase() : 'FFFFFF',
+      bold: Boolean(seg && seg.bold),
+      italic: Boolean(seg && seg.italic),
+      font: seg && typeof seg.font === 'string' ? seg.font : '',
+    };
+  });
+}
+
+function formatHomeVersionArrayLiteral(segments) {
+  const items = segments.map((s) => {
+    const lines = [
+      `text: ${JSON.stringify(s.text)}`,
+      `color: ${JSON.stringify(s.color)}`,
+      `bold: ${s.bold ? '!0' : '!1'}`,
+      `italic: ${s.italic ? '!0' : '!1'}`,
+      `font: ${JSON.stringify(s.font || '')}`,
+    ].join(', ');
+    return `        { ${lines} }`;
+  }).join(',\n');
+  return `[\n${items}\n    ]`;
+}
+
 const VERSION_DIR_RE = /^asset-v(\d+)$/i;
 
 function listVersions() {
@@ -171,6 +234,7 @@ function scanMiscGroup(dirPath, kind) {
     const base = path.basename(f, ext);
     const isHd = /-hd$/i.test(base);
     const rootBase = isHd ? base.replace(/-hd$/i, '') : base;
+    if (/^home-version$/i.test(rootBase)) continue;
     const key = rootBase + ext;
     if (!groups.has(key)) groups.set(key, { id: key, ext: ext.slice(1).toLowerCase(), kind, hdFile: null, sdFile: null });
     const g = groups.get(key);
@@ -268,7 +332,7 @@ function splitArrayEntries(body) {
 }
 
 function formatBonusArrayLiteral(entries) {
-  if (!entries.length) return 'this.bonusarray = [];';
+  if (!entries.length) return 'this.bonusarray = []';
   const items = entries.map((e) => {
     const lines = Object.entries(e).map(([k, v]) => {
       let valLiteral;
@@ -279,7 +343,7 @@ function formatBonusArrayLiteral(entries) {
     }).join('\n');
     return `    {\n${lines}\n    }`;
   }).join(',\n');
-  return `this.bonusarray = [\n${items}\n  ];`;
+  return `this.bonusarray = [\n${items}\n  ]`;
 }
 
 function stripHashHex(v) {
@@ -433,6 +497,63 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
   ROOTS = options.roots || {};
 
   ipcMain.handle('versionmaker:list-versions', () => listVersions());
+
+  ipcMain.handle('versionmaker:list-fonts', () => listAvailableFonts());
+
+  ipcMain.handle('versionmaker:get-home-version-text', (event, { versionId }) => {
+    try {
+      const app = loadAppJsObject(versionId);
+      return { ok: true, segments: normalizeHomeVersionSegments(app.homeVersionText) };
+    } catch (err) {
+      console.error('[versionmaker] get-home-version-text failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:set-home-version-text', (event, { versionId, segments }) => {
+    try {
+      if (!Array.isArray(segments) || !segments.length) {
+        return { ok: false, error: 'Add at least one text segment.' };
+      }
+      for (const seg of segments) {
+        const hex = String((seg && seg.color) || '').replace(/^#/, '');
+        if (!/^[0-9A-Fa-f]{6}$/.test(hex)) {
+          return { ok: false, error: `"${(seg && seg.text) || ''}" has an invalid color.` };
+        }
+      }
+      const normalized = normalizeHomeVersionSegments(segments);
+      const valueLiteral = formatHomeVersionArrayLiteral(normalized);
+
+      const appJsPath = resolveVersionPath(versionId, 'app.js');
+      const src = fs.readFileSync(appJsPath, 'utf8');
+      const span = findAssignmentValueSpan(src, 'homeVersionText');
+
+      let patched;
+      if (span) {
+        patched = src.slice(0, span.valueStart) + valueLiteral + src.slice(span.valueEnd);
+      } else {
+        const anchorRe = /this\.pictoRowMax\s*=\s*[^,;]+[,;]/;
+        const anchorMatch = src.match(anchorRe);
+        const insertText = `\n    this.homeVersionText=${valueLiteral},`;
+        if (anchorMatch) {
+          const insertAt = anchorMatch.index + anchorMatch[0].length;
+          patched = src.slice(0, insertAt) + insertText + src.slice(insertAt);
+        } else {
+          const ctorRe = /var\s+app\s*=\s*new\s+function\s*\(\)\s*\{/;
+          const ctorMatch = src.match(ctorRe);
+          if (!ctorMatch) return { ok: false, error: 'Could not find an insertion point in app.js.' };
+          const insertAt = ctorMatch.index + ctorMatch[0].length;
+          patched = src.slice(0, insertAt) + insertText + src.slice(insertAt);
+        }
+      }
+
+      fs.writeFileSync(appJsPath, patched, 'utf8');
+      return { ok: true, segments: normalized };
+    } catch (err) {
+      console.error('[versionmaker] set-home-version-text failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
 
   ipcMain.handle('versionmaker:get-version-detail', (event, { versionId }) => {
     try {
@@ -1253,6 +1374,77 @@ function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
 
   ipcMain.handle('versionmaker:undo-misc-asset', (event, { versionId, folder, groupId }) => {
     const key = `misc:${versionId}:${folder}:${groupId}`;
+    const snapshot = undoStore.get(key);
+    if (!snapshot) return { ok: false, error: 'Nothing to undo.' };
+    try {
+      restoreSnapshot(snapshot);
+      undoStore.delete(key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:get-app-icon', (event, { versionId }) => {
+    try {
+      const iconPath = resolveVersionPath(versionId, 'icon.png');
+      if (!fs.existsSync(iconPath)) return { ok: false, error: 'No icon.png found for this version.' };
+      const buf = fs.readFileSync(iconPath);
+      const img = nativeImage.createFromBuffer(buf);
+      const size = img.getSize();
+      return { ok: true, dataUrl: `data:image/png;base64,${buf.toString('base64')}`, width: size.width, height: size.height };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:replace-app-icon', async (event, { versionId }) => {
+    try {
+      const iconPath = resolveVersionPath(versionId, 'icon.png');
+      let targetWidth = 512;
+      let targetHeight = 512;
+      if (fs.existsSync(iconPath)) {
+        const existing = nativeImage.createFromPath(iconPath);
+        const size = existing.getSize();
+        if (size.width && size.height) {
+          targetWidth = size.width;
+          targetHeight = size.height;
+        }
+      }
+
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const result = await dialog.showOpenDialog(win, {
+        title: 'Choose App Icon',
+        properties: ['openFile'],
+        filters: [{ name: 'Image', extensions: ['png', 'jpg', 'jpeg'] }],
+      });
+      if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
+
+      const key = `icon:${versionId}`;
+      const snapshot = snapshotFiles([iconPath]);
+
+      const picked = nativeImage.createFromPath(result.filePaths[0]);
+      const resized = picked.resize({ width: targetWidth, height: targetHeight, quality: 'best' });
+      fs.mkdirSync(path.dirname(iconPath), { recursive: true });
+      fs.writeFileSync(iconPath, resized.toPNG());
+
+      undoStore.set(key, snapshot);
+      const buf = fs.readFileSync(iconPath);
+      return {
+        ok: true,
+        undoable: true,
+        width: targetWidth,
+        height: targetHeight,
+        dataUrl: `data:image/png;base64,${buf.toString('base64')}`,
+      };
+    } catch (err) {
+      console.error('[versionmaker] replace-app-icon failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:undo-app-icon', (event, { versionId }) => {
+    const key = `icon:${versionId}`;
     const snapshot = undoStore.get(key);
     if (!snapshot) return { ok: false, error: 'Nothing to undo.' };
     try {

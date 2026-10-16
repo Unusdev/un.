@@ -136,8 +136,8 @@ function getHdScale() {
 function refreshUpdateJsonBtn() {
   updateJsonBtn.disabled = !sourceJsonPath;
   updateJsonBtn.title = sourceJsonPath
-    ? `Overwrite ${sourceJsonPath} directly with the current animation — no dialog.`
-    : 'Open or save a JSON file first, then this will overwrite it directly.';
+    ? `Overwrite ${sourceJsonPath}`
+    : 'Open or save a JSON first.';
 }
 
 function getFps() {
@@ -637,7 +637,7 @@ function addKeyframeAtPlayhead() {
 
   if (existingIdx !== -1) {
     selectKeyframe(track, existingIdx);
-    setStatus(`A ${trackLabelName(track)} keyframe already exists at frame ${frame} — selected it.`);
+    setStatus(`Keyframe already at frame ${frame}, selected it.`);
     return;
   }
 
@@ -879,7 +879,7 @@ propEaseInput.addEventListener('change', () => {
   } else {
     setStatus(val === 'none'
       ? `Tweening disabled for XY keyframe at frame ${k.frame}.`
-      : `Tween set to "${val}" for XY keyframe at frame ${k.frame} → next XY keyframe.`);
+      : `Tween set to "${val}" for XY keyframe at frame ${k.frame}.`);
   }
 });
 
@@ -935,14 +935,14 @@ function copySelectedKeys() {
     parts.push(`${clip.xy.length} XY`);
   }
 
-  if (!parts.length) { setStatus('No keyframe(s) selected to copy.'); return; }
+  if (!parts.length) { setStatus('Nothing selected.'); return; }
   keyClipboard = clip;
-  setStatus(`Copied ${parts.join(' + ')} keyframe(s). Move the playhead and press ${modKeyLabel}+V to paste.`);
+  setStatus(`Copied ${parts.join(' + ')} keyframe(s).`);
 }
 
 function pasteKeysAtPlayhead() {
   if (!keyClipboard || (!keyClipboard.sprite && !keyClipboard.xy)) {
-    setStatus(`Clipboard is empty — copy keyframe(s) first (${modKeyLabel}+C).`);
+    setStatus(`Nothing copied.`);
     return;
   }
   pushUndo();
@@ -1156,7 +1156,7 @@ window.addEventListener('mouseup', () => {
   if (!gizmoDrag) return;
   gizmoDrag = null;
   previewCanvas.classList.remove('dragging');
-  setStatus('Updated offset via viewport drag.');
+  setStatus('Moved.');
 });
 
 function applyGizmoOffset(offsetX, offsetY) {
@@ -1282,12 +1282,12 @@ async function loadAudio(base64DataUrl) {
     audioFileLabel.textContent = audioFilePath.split(/[\\/]/).pop();
     clearAudioBtn.style.display = '';
     drawWaveformSafely();
-    setStatus(`Audio loaded: ${audioFilePath} (${audioBuffer.duration.toFixed(2)}s @ ${audioBuffer.sampleRate}Hz).`);
+    setStatus(`Audio loaded.`);
   } catch (err) {
     audioFileLabel.textContent = audioFilePath.split(/[\\/]/).pop();
     clearAudioBtn.style.display = '';
     drawWaveformSafely();
-    setStatus('Audio loaded for playback, but the waveform could not be decoded: ' + err.message);
+    setStatus('Waveform failed: ' + err.message);
   }
 }
 
@@ -1344,7 +1344,7 @@ function applySpriteResult(result) {
     setStatus(`Sprite sheet loaded: ${spriteFilePath} (${spriteImg.naturalWidth}x${spriteImg.naturalHeight})`
       + (isHdNamed ? ' — filename ends in "-hd", HD Sprite enabled automatically.' : ''));
   };
-  spriteImg.onerror = () => setStatus('Could not decode that image — it may be corrupted or an unsupported format.');
+  spriteImg.onerror = () => setStatus('Could not read that image.');
   spriteImg.src = result.base64;
 }
 
@@ -1689,7 +1689,7 @@ function runAutoDetect(isAutoTriggered) {
   if (!spriteImg) { setStatus('Load a sprite sheet first.'); return; }
   const statusEl = document.getElementById('autoDetectStatus');
   statusEl.textContent = 'Detecting…';
-  setStatus('Detecting frames — this can take a moment on large sheets…');
+  setStatus('Detecting frames…');
 
   requestAnimationFrame(() => requestAnimationFrame(() => {
     try {
@@ -1698,25 +1698,25 @@ function runAutoDetect(isAutoTriggered) {
       let frames = detectFramesFromImage(spriteImg, tolerance, mergeGap);
 
       if (frames.length === 0) {
-        statusEl.textContent = 'No frames found — try raising Tolerance.';
-        setStatus('Automatic detection found nothing. Try a higher tolerance.');
+        statusEl.textContent = 'No frames found. Raise Tolerance.';
+        setStatus('No frames found.');
         return;
       }
 
       frames = sortReadingOrder(frames).map(f => ({ x: f.x, y: f.y, w: f.w, h: f.h, source: 'auto' }));
 
       if (libraryFrames.length > 0 && !isAutoTriggered &&
-          !confirm(`Replace the ${libraryFrames.length} frame(s) already in the library with these ${frames.length} detected frame(s)?`)) {
+          !confirm(`Replace the ${libraryFrames.length} frame(s) in the library with ${frames.length} new ones?`)) {
         statusEl.textContent = `Found ${frames.length} frame(s) (not applied).`;
         return;
       }
 
       setLibraryFrames(frames);
       statusEl.textContent = `Found ${frames.length} frame(s).`;
-      setStatus(`Automatic detection found ${frames.length} frame(s)${isAutoTriggered ? ' on load' : ''}. Check the size-mismatch dot before placing any onto the timeline.`);
+      setStatus(`Found ${frames.length} frame(s)${isAutoTriggered ? ' on load' : ''}. Red dot = wrong size.`);
     } catch (err) {
       statusEl.textContent = 'Detection failed: ' + err.message;
-      setStatus('Automatic detection failed: ' + err.message);
+      setStatus('Detection failed: ' + err.message);
     }
   }));
 }
@@ -1838,7 +1838,7 @@ hdSpriteInput.addEventListener('change', () => {
   renderFrameLibrary();
   renderImageReplacerPreview();
   drawPreviewFrame(playheadFrame);
-  setStatus(`HD Sprite ${hdSpriteInput.checked ? 'on' : 'off'}. Your exported file doesn't change either way.`);
+  setStatus(`HD Sprite ${hdSpriteInput.checked ? 'on' : 'off'}.`);
 });
 
 [bodyXInput, bodyYInput].forEach(inp => {
@@ -2037,34 +2037,34 @@ document.getElementById('saveJsonBtn').addEventListener('click', async () => {
   if (result.error) { setStatus(result.error); return; }
   sourceJsonPath = result.filePath;
   refreshUpdateJsonBtn();
-  setStatus(`Baked ${totalFrames} frames from keyframes -> saved to: ${result.filePath}`);
+  setStatus(`Saved to ${result.filePath}`);
 });
 
 updateJsonBtn.addEventListener('click', async () => {
   if (!sourceJsonPath) {
-    setStatus('No JSON file to update yet — use Save JSON first, or open an existing JSON.');
+    setStatus('No JSON to update yet.');
     return;
   }
-  if (!confirm(`Overwrite this file with the current animation?\n\n${sourceJsonPath}`)) return;
+  if (!confirm(`Overwrite this file?\n\n${sourceJsonPath}`)) return;
   const output = buildOutputJson();
   const result = await window.electronAPI.overwriteJson(output, sourceJsonPath);
   if (!result) return;
   if (result.error) { setStatus(result.error); return; }
-  setStatus(`Updated ${result.filePath} with ${totalFrames} baked frame(s).`);
+  setStatus(`Updated ${result.filePath}`);
 });
 
 document.getElementById('replaceJsonBtn').addEventListener('click', async () => {
   const picked = await window.electronAPI.pickJsonPath();
   if (!picked) return;
   if (picked.error) { setStatus(picked.error); return; }
-  if (!confirm(`Replace the contents of this file with the current animation?\n\n${picked.filePath}`)) return;
+  if (!confirm(`Replace this file's contents?\n\n${picked.filePath}`)) return;
   const output = buildOutputJson();
   const result = await window.electronAPI.overwriteJson(output, picked.filePath);
   if (!result) return;
   if (result.error) { setStatus(result.error); return; }
   sourceJsonPath = result.filePath;
   refreshUpdateJsonBtn();
-  setStatus(`Replaced ${result.filePath} with ${totalFrames} baked frame(s) — filename kept as-is.`);
+  setStatus(`Replaced ${result.filePath}`);
 });
 
 document.getElementById('newBtn').addEventListener('click', () => {
@@ -2096,7 +2096,7 @@ document.getElementById('newBtn').addEventListener('click', () => {
   drawPreviewFrame(0);
   refreshSelectionUI();
   refreshUpdateJsonBtn();
-  setStatus('New character started. Open a sprite sheet to begin.');
+  setStatus('New project. Open a sprite sheet.');
 });
 
 function attachRowResize(handle, targetEl, { min = 80, max = 600 } = {}) {
@@ -2170,9 +2170,6 @@ renderFrameLibrary();
 refreshSelectionUI();
 refreshUpdateJsonBtn();
 positionSidePanelPill();
-// ---------------------------------------------------------------
-// Version switcher (asset-v1, asset-v2, ...)
-// ---------------------------------------------------------------
 
 let selectedVersionDir = null;
 const versionSelect = document.getElementById('versionSelect');
@@ -2202,7 +2199,7 @@ async function applyTotalFrameFromVersion(versionDir) {
     totalFrames = res.totalFrame;
     totalFramesInput.value = totalFrames;
     renderTimeline();
-    setStatus(`Switched to ${versionDir.split(/[\\/]/).pop()} — Total Frames auto-set to ${totalFrames} from its app.js.`);
+    setStatus(`Switched to ${versionDir.split(/[\\/]/).pop()}. Total Frames set to ${totalFrames} from its app.js.`);
   }
 }
 

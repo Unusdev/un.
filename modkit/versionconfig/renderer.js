@@ -4,6 +4,8 @@ const state = {
   selectedVersion: null,
   versionDetail: null,
   currentPoloIndex: null,
+  hvtSegments: [],
+  hvtFonts: [],
 };
 
 let hasWarnedBeatRemoval = false;
@@ -61,7 +63,15 @@ const els = {
   miscStatus: document.getElementById('miscStatus'),
   miscImgGrid: document.getElementById('miscImgGrid'),
   miscSplashGrid: document.getElementById('miscSplashGrid'),
-  miscVideoGrid: document.getElementById('miscVideoGrid'),
+  hvtSegments: document.getElementById('hvtSegments'),
+  hvtAddSegmentBtn: document.getElementById('hvtAddSegmentBtn'),
+  hvtPreview: document.getElementById('hvtPreview'),
+  hvtSaveBtn: document.getElementById('hvtSaveBtn'),
+  hvtStatus: document.getElementById('hvtStatus'),
+  appIconPreview: document.getElementById('appIconPreview'),
+  appIconMeta: document.getElementById('appIconMeta'),
+  appIconReplaceBtn: document.getElementById('appIconReplaceBtn'),
+  appIconStatus: document.getElementById('appIconStatus'),
 
   configVersionLabel: document.getElementById('configVersionLabel'),
   configIdentityFields: document.getElementById('configIdentityFields'),
@@ -486,7 +496,6 @@ async function openMisc() {
   els.miscVersionLabel.textContent = state.selectedVersion.label;
   els.miscImgGrid.innerHTML = '';
   els.miscSplashGrid.innerHTML = '';
-  els.miscVideoGrid.innerHTML = '';
   setStatus(els.miscStatus, 'Loading\u2026');
 
   const res = await window.versionmaker.listMisc(state.selectedVersion.id);
@@ -498,7 +507,9 @@ async function openMisc() {
 
   renderMiscGroup('img', els.miscImgGrid, res.groups.img);
   renderMiscGroup('splash', els.miscSplashGrid, res.groups.splash);
-  renderMiscGroup('video', els.miscVideoGrid, res.groups.video);
+
+  loadHomeVersionText();
+  loadAppIcon();
 }
 
 function miscPreviewId(folder, groupId) {
@@ -531,6 +542,158 @@ function renderMiscGroup(folder, gridEl, groups) {
     card.querySelector('.misc-replace-btn').addEventListener('click', () => replaceMiscAsset(folder, g, card));
   });
 }
+
+async function loadHomeVersionText() {
+  const [fonts, textRes] = await Promise.all([
+    window.versionmaker.listFonts(),
+    window.versionmaker.getHomeVersionText(state.selectedVersion.id),
+  ]);
+  state.hvtFonts = Array.isArray(fonts) ? fonts : [];
+  state.hvtSegments = (textRes && textRes.ok && textRes.segments.length)
+    ? textRes.segments
+    : [{ text: '', color: 'FFFFFF', bold: false, italic: false, font: '' }];
+  setStatus(els.hvtStatus, '');
+  renderHvtSegments();
+  renderHvtPreview();
+}
+
+function renderHvtSegments() {
+  els.hvtSegments.innerHTML = '';
+  state.hvtSegments.forEach((seg, i) => {
+    const row = document.createElement('div');
+    row.className = 'hvt-segment-row';
+    const fontOptions = ['<option value="">System Default</option>']
+      .concat(state.hvtFonts.map((f) => `<option value="${f}"${seg.font === f ? ' selected' : ''}>${f}</option>`))
+      .join('');
+    row.innerHTML = `
+      <input type="text" class="config-input hvt-text-input" placeholder="Text" value="${(seg.text || '').replace(/"/g, '&quot;')}">
+      <select class="config-input hvt-font-select">${fontOptions}</select>
+      <button type="button" class="hvt-style-btn hvt-bold-btn${seg.bold ? ' active' : ''}" title="Bold"><b>B</b></button>
+      <button type="button" class="hvt-style-btn hvt-italic-btn${seg.italic ? ' active' : ''}" title="Italic"><i>I</i></button>
+      <input type="color" class="hvt-color-picker" value="#${seg.color.toLowerCase()}">
+      <div class="hex-field hvt-hex-field">
+        <span class="hex-prefix">#</span>
+        <input type="text" class="hvt-color-hex" maxlength="6" value="${seg.color.toUpperCase()}" spellcheck="false" autocomplete="off">
+      </div>
+      <button type="button" class="btn btn-ghost hvt-remove-btn"${state.hvtSegments.length <= 1 ? ' disabled' : ''}>&times;</button>
+    `;
+    els.hvtSegments.appendChild(row);
+
+    row.querySelector('.hvt-text-input').addEventListener('input', (e) => {
+      state.hvtSegments[i].text = e.target.value;
+      renderHvtPreview();
+    });
+    row.querySelector('.hvt-font-select').addEventListener('change', (e) => {
+      state.hvtSegments[i].font = e.target.value;
+      renderHvtPreview();
+    });
+    row.querySelector('.hvt-bold-btn').addEventListener('click', (e) => {
+      state.hvtSegments[i].bold = !state.hvtSegments[i].bold;
+      e.currentTarget.classList.toggle('active', state.hvtSegments[i].bold);
+      renderHvtPreview();
+    });
+    row.querySelector('.hvt-italic-btn').addEventListener('click', (e) => {
+      state.hvtSegments[i].italic = !state.hvtSegments[i].italic;
+      e.currentTarget.classList.toggle('active', state.hvtSegments[i].italic);
+      renderHvtPreview();
+    });
+    const colorPicker = row.querySelector('.hvt-color-picker');
+    const colorHex = row.querySelector('.hvt-color-hex');
+    colorPicker.addEventListener('input', () => {
+      colorHex.value = colorPicker.value.replace('#', '').toUpperCase();
+      state.hvtSegments[i].color = colorHex.value;
+      renderHvtPreview();
+    });
+    colorHex.addEventListener('input', () => {
+      const raw = colorHex.value.trim().replace('#', '').toUpperCase();
+      if (/^[0-9A-F]{6}$/.test(raw)) {
+        colorHex.classList.remove('invalid');
+        colorPicker.value = `#${raw.toLowerCase()}`;
+        state.hvtSegments[i].color = raw;
+        renderHvtPreview();
+      } else {
+        colorHex.classList.add('invalid');
+      }
+    });
+    row.querySelector('.hvt-remove-btn').addEventListener('click', () => {
+      if (state.hvtSegments.length <= 1) return;
+      state.hvtSegments.splice(i, 1);
+      renderHvtSegments();
+      renderHvtPreview();
+    });
+  });
+}
+
+function renderHvtPreview() {
+  els.hvtPreview.innerHTML = '';
+  state.hvtSegments.forEach((seg) => {
+    const span = document.createElement('span');
+    span.textContent = seg.text;
+    span.style.color = `#${seg.color}`;
+    if (seg.bold) span.style.fontWeight = '800';
+    if (seg.italic) span.style.fontStyle = 'italic';
+    if (seg.font) span.style.fontFamily = `"${seg.font}", sans-serif`;
+    els.hvtPreview.appendChild(span);
+  });
+}
+
+async function loadAppIcon() {
+  setStatus(els.appIconStatus, '');
+  els.appIconMeta.textContent = '';
+  els.appIconPreview.removeAttribute('src');
+  const res = await window.versionmaker.getAppIcon(state.selectedVersion.id);
+  if (res.ok) {
+    els.appIconPreview.src = res.dataUrl;
+    els.appIconMeta.textContent = `${res.width} \u00d7 ${res.height}`;
+  } else {
+    els.appIconMeta.textContent = res.error || 'No icon found.';
+  }
+}
+
+els.appIconReplaceBtn.addEventListener('click', async () => {
+  setStatus(els.appIconStatus, '');
+  els.appIconReplaceBtn.disabled = true;
+  const res = await window.versionmaker.replaceAppIcon(state.selectedVersion.id);
+  els.appIconReplaceBtn.disabled = false;
+
+  if (res.canceled) return;
+  if (res.ok) {
+    els.appIconPreview.src = res.dataUrl;
+    els.appIconMeta.textContent = `${res.width} \u00d7 ${res.height}`;
+    setStatusWithUndo(els.appIconStatus, 'Replaced \u2713 (scaled to fit)', 'ok', async () => {
+      const undoRes = await window.versionmaker.undoAppIcon(state.selectedVersion.id);
+      if (undoRes.ok) {
+        setStatus(els.appIconStatus, 'Reverted \u2713', 'ok');
+        loadAppIcon();
+      } else {
+        setStatus(els.appIconStatus, undoRes.error || 'Could not undo.', 'err');
+      }
+    });
+  } else {
+    setStatus(els.appIconStatus, res.error || 'Failed to replace.', 'err');
+  }
+});
+
+els.hvtAddSegmentBtn.addEventListener('click', () => {
+  state.hvtSegments.push({ text: '', color: 'FFFFFF', bold: false, italic: false, font: '' });
+  renderHvtSegments();
+  renderHvtPreview();
+});
+
+els.hvtSaveBtn.addEventListener('click', async () => {
+  setStatus(els.hvtStatus, 'Saving\u2026');
+  els.hvtSaveBtn.disabled = true;
+  const res = await window.versionmaker.setHomeVersionText(state.selectedVersion.id, state.hvtSegments);
+  els.hvtSaveBtn.disabled = false;
+  if (res.ok) {
+    state.hvtSegments = res.segments;
+    renderHvtSegments();
+    renderHvtPreview();
+    setStatus(els.hvtStatus, 'Saved \u2713', 'ok');
+  } else {
+    setStatus(els.hvtStatus, res.error || 'Failed to save.', 'err');
+  }
+});
 
 async function loadMiscPreview(folder, g, previewId) {
   const el = document.getElementById(previewId);
@@ -580,10 +743,87 @@ const CONFIG_TEXT_FIELDS = [
   { key: 'version', label: 'Version', type: 'text' },
   { key: 'date', label: 'Date', type: 'text' },
 ];
-const CONFIG_TIMING_FIELDS = [
-  { key: 'looptime', label: 'Loop Time', hint: 'ms', type: 'number', min: 1 },
-  { key: 'totalframe', label: 'Total Frame', type: 'number', min: 1 },
-];
+const TIMING_FPS = 24;
+const TIMING_LOOPS = 2;
+
+function renderTimingConverter(container, meta) {
+  container.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div class="config-field">
+      <label class="config-field-label">Total Frames<span class="config-field-hint">frames</span></label>
+      <input type="number" class="config-input timing-frames-input" step="1" min="1" autocomplete="off">
+      <span class="status timing-frames-status"></span>
+    </div>
+    <div class="config-field">
+      <label class="config-field-label">Loop Time<span class="config-field-hint">ms</span></label>
+      <input type="number" class="config-input timing-looptime-input" step="1" min="1" autocomplete="off">
+      <span class="status timing-looptime-status"></span>
+    </div>
+    <p class="timing-note">Linked at ${TIMING_FPS} FPS \u00d7 ${TIMING_LOOPS} loops \u2014 editing one recalculates and saves the other.</p>
+  `;
+  container.appendChild(wrap);
+
+  const framesInput = wrap.querySelector('.timing-frames-input');
+  const looptimeInput = wrap.querySelector('.timing-looptime-input');
+  const framesStatus = wrap.querySelector('.timing-frames-status');
+  const looptimeStatus = wrap.querySelector('.timing-looptime-status');
+
+  let currentFrames = meta.totalframe;
+  let currentLooptime = meta.looptime;
+  framesInput.value = currentFrames;
+  looptimeInput.value = currentLooptime;
+
+  async function saveField(key, value, statusEl) {
+    const res = await window.versionmaker.setConfigField(state.selectedVersion.id, key, value);
+    if (res.ok) {
+      state.versionDetail.meta[key] = res.value;
+      setStatus(statusEl, 'Saved \u2713', 'ok');
+      return res.value;
+    }
+    setStatus(statusEl, res.error || 'Failed to save.', 'err');
+    return null;
+  }
+
+  async function commitFrames() {
+    const n = Math.round(Number(framesInput.value));
+    if (!Number.isFinite(n) || n < 1 || n === currentFrames) { framesInput.value = currentFrames; return; }
+    setStatus(framesStatus, 'Saving\u2026');
+    setStatus(looptimeStatus, 'Saving\u2026');
+
+    const savedFrames = await saveField('totalframe', n, framesStatus);
+    if (savedFrames === null) { framesInput.value = currentFrames; setStatus(looptimeStatus, ''); return; }
+    currentFrames = savedFrames;
+    framesInput.value = currentFrames;
+
+    const perLoopFrames = currentFrames / TIMING_LOOPS;
+    const ms = Math.round((perLoopFrames / TIMING_FPS) * 1000);
+    const savedMs = await saveField('looptime', ms, looptimeStatus);
+    if (savedMs !== null) { currentLooptime = savedMs; looptimeInput.value = currentLooptime; }
+  }
+
+  async function commitLooptime() {
+    const n = Math.round(Number(looptimeInput.value));
+    if (!Number.isFinite(n) || n < 1 || n === currentLooptime) { looptimeInput.value = currentLooptime; return; }
+    setStatus(looptimeStatus, 'Saving\u2026');
+    setStatus(framesStatus, 'Saving\u2026');
+
+    const savedMs = await saveField('looptime', n, looptimeStatus);
+    if (savedMs === null) { looptimeInput.value = currentLooptime; setStatus(framesStatus, ''); return; }
+    currentLooptime = savedMs;
+    looptimeInput.value = currentLooptime;
+
+    const seconds = currentLooptime / 1000;
+    const frames = Math.round(seconds * TIMING_FPS * TIMING_LOOPS);
+    const savedFrames = await saveField('totalframe', frames, framesStatus);
+    if (savedFrames !== null) { currentFrames = savedFrames; framesInput.value = currentFrames; }
+  }
+
+  framesInput.addEventListener('blur', commitFrames);
+  framesInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') framesInput.blur(); });
+  looptimeInput.addEventListener('blur', commitLooptime);
+  looptimeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') looptimeInput.blur(); });
+}
 const CONFIG_COLOR_FIELDS = [
   { key: 'colBck', label: 'Background' },
   { key: 'col0', label: 'Color 0' },
@@ -610,8 +850,7 @@ function renderConfigScreen() {
   els.configIdentityFields.innerHTML = '';
   CONFIG_TEXT_FIELDS.forEach((f) => renderTextConfigField(els.configIdentityFields, f, meta[f.key]));
 
-  els.configTimingFields.innerHTML = '';
-  CONFIG_TIMING_FIELDS.forEach((f) => renderTextConfigField(els.configTimingFields, f, meta[f.key]));
+  renderTimingConverter(els.configTimingFields, meta);
 
   els.configColorFields.innerHTML = '';
   CONFIG_COLOR_FIELDS.forEach((f) => renderColorConfigField(els.configColorFields, f, meta[f.key]));

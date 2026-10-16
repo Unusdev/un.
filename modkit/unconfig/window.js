@@ -5,8 +5,6 @@ const { dialog, BrowserWindow } = require('electron');
 const DARK_COLOR_VAR = '--darkmode-bck';
 const HEX_RE = /^#[0-9A-Fa-f]{3}$|^#[0-9A-Fa-f]{6}$/;
 
-// The five in-game strings unconfig is allowed to edit. All of them
-// live under trad.txt in the language JSON.
 const LANG_KEYS = ['baseline', 'useHeadphones', 'selectVersion', 'enjoyVersion', 'modeDark'];
 
 const FONT_FILE_RE = /\.(woff2?|ttf|otf)$/i;
@@ -15,10 +13,6 @@ const FALLBACK_STACK = '-apple-system, BlinkMacSystemFont, sans-serif';
 const CUSTOM_FONT_MARKER = '/* unconfig:custom-font */';
 const AUTO_FONT_MARKER = '/* unconfig:auto-font */';
 
-// --- tiny helpers -----------------------------------------------------
-
-// Escape a string so it's safe to drop into an XML attribute value.
-// Leaves already-valid entities (e.g. "&#128523;", "&amp;") untouched.
 function escapeXmlAttr(str) {
   return String(str)
     .replace(/&(?!#\d+;|#x[0-9A-Fa-f]+;|[a-zA-Z]+;)/g, '&amp;')
@@ -33,11 +27,6 @@ function getAttr(block, name, fallback = '') {
   return m ? m[1] : fallback;
 }
 
-// Finds the bare `body { ... }` rule - i.e. the one true selector for the
-// light-mode page background. Deliberately does NOT match `body.fluid {`,
-// `body,\nhtml {`, or any button/panel rule, so it can never touch an
-// unrelated color the way a blanket "any background-color in the file"
-// search would.
 function findBodyBlock(css) {
   const re = /(^|[^.\w,])\bbody\s*\{([\s\S]*?)\}/;
   const m = css.match(re);
@@ -47,8 +36,6 @@ function findBodyBlock(css) {
   return { block, blockStart, blockEnd: blockStart + block.length };
 }
 
-// Grabs the first <page ... /> element out of credits.xml (that's the
-// only page unconfig lets the user touch).
 function findFirstPageBlock(xml) {
   const match = xml.match(/[ \t]*<page\b[\s\S]*?\/>/);
   return match ? match[0] : null;
@@ -66,8 +53,6 @@ function parsePage1(creditsFile) {
   };
 }
 
-// Rewrites the first <page> block's attributes, preserving indentation
-// and only touching the keys passed in `updates`.
 function updatePage1Attributes(creditsFile, updates) {
   const xml = fs.readFileSync(creditsFile, 'utf8');
   const original = findFirstPageBlock(xml);
@@ -96,9 +81,6 @@ function updatePage1Attributes(creditsFile, updates) {
   fs.writeFileSync(creditsFile, updatedXml, 'utf8');
 }
 
-// `image` is stored the same way the shipped pages do it, e.g.
-// "mod-credits/unus.png" - relative to the app root, one level above
-// the mod-credits folder itself.
 function resolvePreviewSrc(creditsFile, image) {
   if (!image) return null;
   const appRoot = path.dirname(path.dirname(creditsFile));
@@ -116,12 +98,10 @@ function clearCustomCreditsImages(creditsDir) {
   }
   for (const f of entries) {
     if (/^page1-custom\./i.test(f)) {
-      try { fs.unlinkSync(path.join(creditsDir, f)); } catch (_) { /* ignore */ }
+      try { fs.unlinkSync(path.join(creditsDir, f)); } catch (_) { }
     }
   }
 }
-
-// --- font helpers (pure, no ipcMain/cssFile/fontDir closure needed) ---
 
 function getActiveFontFamily(css) {
   const m = css.match(FONT_OVERRIDE_RE);
@@ -135,9 +115,6 @@ function setActiveFontFamilyInCss(css, familyName) {
   return css.replace(FONT_OVERRIDE_RE, `$1${value}$3`);
 }
 
-// Reads every @font-face block and tags which ones unconfig itself
-// registered (custom uploads vs. auto-discovered vs. shipped defaults)
-// so "remove" only ever touches fonts added through this tool.
 function parseFontFaces(css) {
   const re = /(\/\* unconfig:(custom|auto)-font \*\/\s*)?@font-face\s*\{([^}]*)\}/g;
   const blocks = [];
@@ -211,8 +188,6 @@ function registerUnconfig(ipcMain, options = {}) {
   const musicFile = path.join(sndDir, 'menumusic.mp3');
   const musicBackup = path.join(sndDir, 'menumusic.default.mp3');
 
-  // Keep a one-time backup of whatever menu music shipped with the
-  // build, so "Restore Default" has something to go back to.
   function ensureBackup() {
     try {
       if (fs.existsSync(musicFile) && !fs.existsSync(musicBackup)) {
@@ -223,10 +198,6 @@ function registerUnconfig(ipcMain, options = {}) {
     }
   }
   ensureBackup();
-
-  // ---------------------------------------------------------------
-  // Menu music
-  // ---------------------------------------------------------------
 
   ipcMain.handle('unconfig:get-menu-music-name', () => {
     try {
@@ -271,10 +242,6 @@ function registerUnconfig(ipcMain, options = {}) {
     }
   });
 
-  // ---------------------------------------------------------------
-  // Background color - Dark Mode (single CSS custom property)
-  // ---------------------------------------------------------------
-
   ipcMain.handle('unconfig:get-background-color', () => {
     try {
       const css = fs.readFileSync(cssFile, 'utf8');
@@ -305,13 +272,6 @@ function registerUnconfig(ipcMain, options = {}) {
     }
   });
 
-  // ---------------------------------------------------------------
-  // Background color - Light Mode
-  // (there's no CSS var for this one - it's the same literal hex
-  // repeated across every "background-color: #hex;" declaration, so
-  // reading grabs the first occurrence and writing replaces all of them)
-  // ---------------------------------------------------------------
-
   ipcMain.handle('unconfig:get-light-background-color', () => {
     try {
       const css = fs.readFileSync(cssFile, 'utf8');
@@ -337,9 +297,6 @@ function registerUnconfig(ipcMain, options = {}) {
       if (!bodyBlock) {
         return { ok: false, error: 'Could not find the "body" rule in the stylesheet.' };
       }
-      // No trailing `;` requirement here on purpose - this stylesheet
-      // often omits the semicolon on a block's last property, and
-      // background-color is exactly that inside `body { ... }`.
       const propRe = /(background-color\s*:\s*)(#[0-9A-Fa-f]{3,6})/i;
       if (!propRe.test(bodyBlock.block)) {
         return { ok: false, error: 'Could not find a background-color in the "body" rule.' };
@@ -353,133 +310,6 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: false, error: String(err) };
     }
   });
-
-  // ---------------------------------------------------------------
-  // Frosted glass blur intensity
-  // ---------------------------------------------------------------
-
-  const GLASS_BLUR_RE = /(--glass-blur:\s*blur\()(\d+)(px\))/;
-  const GLASS_BLUR_MAX = 40;
-
-  ipcMain.handle('unconfig:get-glass-blur', () => {
-    try {
-      const css = fs.readFileSync(cssFile, 'utf8');
-      const match = css.match(GLASS_BLUR_RE);
-      return { ok: true, px: match ? parseInt(match[2], 10) : 18 };
-    } catch (err) {
-      console.error('[unconfig] failed to read glass blur:', err);
-      return { ok: false, error: String(err) };
-    }
-  });
-
-  ipcMain.handle('unconfig:set-glass-blur', (event, { px } = {}) => {
-    const n = Math.round(Number(px));
-    if (!Number.isFinite(n) || n < 0 || n > GLASS_BLUR_MAX) {
-      return { ok: false, error: `Enter a value between 0 and ${GLASS_BLUR_MAX}.` };
-    }
-    try {
-      const css = fs.readFileSync(cssFile, 'utf8');
-      if (!GLASS_BLUR_RE.test(css)) {
-        return { ok: false, error: 'Could not find --glass-blur in the stylesheet.' };
-      }
-      const updated = css.replace(GLASS_BLUR_RE, `$1${n}$3`);
-      fs.writeFileSync(cssFile, updated, 'utf8');
-      return { ok: true, px: n };
-    } catch (err) {
-      console.error('[unconfig] failed to set glass blur:', err);
-      return { ok: false, error: String(err) };
-    }
-  });
-
-  // ---------------------------------------------------------------
-  // Frosted glass transparency
-  // ---------------------------------------------------------------
-
-  const GLASS_ALPHA_KEYS = {
-    lightBac: '--glass-light-bac',
-    lightPop: '--glass-light-pop',
-    darkBac: '--glass-dark-bac',
-    darkPop: '--glass-dark-pop'
-  };
-
-  const GLASS_ALPHA_DEFAULTS = {
-    lightBac: 0.42,
-    lightPop: 0.50,
-    darkBac: 0.60,
-    darkPop: 0.78
-  };
-
-  const GLASS_TRANSPARENCY_RE = {
-    lightBac: /(--glass-light-bac:\s*rgba\(\s*250\s*,\s*250\s*,\s*250\s*,\s*)[0-9.]+(\s*\))/,
-    lightPop: /(--glass-light-pop:\s*rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*)[0-9.]+(\s*\))/,
-    darkBac: /(--glass-dark-bac:\s*rgba\(\s*24\s*,\s*24\s*,\s*24\s*,\s*)[0-9.]+(\s*\))/,
-    darkPop: /(--glass-dark-pop:\s*rgba\(\s*30\s*,\s*30\s*,\s*30\s*,\s*)[0-9.]+(\s*\))/
-  };
-
-  ipcMain.handle('unconfig:get-glass-transparency', () => {
-    try {
-      const css = fs.readFileSync(cssFile, 'utf8');
-      const match = css.match(GLASS_TRANSPARENCY_RE.lightBac);
-      const defaultAlpha = GLASS_ALPHA_DEFAULTS.lightBac;
-      const alpha = match
-        ? parseFloat(match[0].match(/[0-9.]+(?=\s*\))/)[0])
-        : defaultAlpha;
-
-      // Inverse of the mapping used in set-glass-transparency below:
-      // alpha = 1 - (t/100) * (1 - defaultAlpha)
-      const denom = 1 - defaultAlpha;
-      const transparency = denom > 0 ? Math.round(((1 - alpha) / denom) * 100) : 0;
-
-      return {
-        ok: true,
-        transparency: Math.max(0, Math.min(100, transparency))
-      };
-    } catch (err) {
-      console.error('[unconfig] failed to read glass transparency:', err);
-      return { ok: false, error: String(err) };
-    }
-  });
-
-  // 0 = fully opaque (alpha 1) for every glass variable, so the panel
-  // completely covers whatever's behind it. 100 = each variable's own
-  // shipped default alpha, so the original frosted-glass look (and the
-  // intentional layering between backdrop vs card, light vs dark) is
-  // fully restored at max transparency rather than flattened to one
-  // shared value. Values in between interpolate linearly per variable.
-  ipcMain.handle('unconfig:set-glass-transparency', (event, { transparency } = {}) => {
-    const t = Math.round(Number(transparency));
-
-    if (!Number.isFinite(t) || t < 0 || t > 100) {
-      return { ok: false, error: 'Enter a transparency value between 0 and 100.' };
-    }
-
-    try {
-      const css = fs.readFileSync(cssFile, 'utf8');
-      const ratio = t / 100;
-
-      let updated = css;
-
-      for (const [key, re] of Object.entries(GLASS_TRANSPARENCY_RE)) {
-        if (!re.test(updated)) {
-          return { ok: false, error: `Could not find ${GLASS_ALPHA_KEYS[key]} in the stylesheet.` };
-        }
-        const defaultAlpha = GLASS_ALPHA_DEFAULTS[key];
-        const alpha = (1 - ratio * (1 - defaultAlpha)).toFixed(2);
-        updated = updated.replace(re, `$1${alpha}$2`);
-      }
-
-      fs.writeFileSync(cssFile, updated, 'utf8');
-
-      return { ok: true, transparency: t };
-    } catch (err) {
-      console.error('[unconfig] failed to set glass transparency:', err);
-      return { ok: false, error: String(err) };
-    }
-  });
-
-  // ---------------------------------------------------------------
-  // Text & labels (baseline, tagline, version headline/joy, dark mode label)
-  // ---------------------------------------------------------------
 
   ipcMain.handle('unconfig:get-lang-text', () => {
     try {
@@ -513,10 +343,6 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: false, error: String(err) };
     }
   });
-
-  // ---------------------------------------------------------------
-  // Credits - page 1 only
-  // ---------------------------------------------------------------
 
   ipcMain.handle('unconfig:get-credits-page1', () => {
     try {
@@ -555,8 +381,6 @@ function registerUnconfig(ipcMain, options = {}) {
     }
     try {
       const creditsDir = path.dirname(creditsFile);
-      // Wipe any previous custom image so the folder doesn't collect
-      // orphaned files every time the user swaps pictures.
       clearCustomCreditsImages(creditsDir);
 
       const ext = path.extname(result.filePaths[0]) || '.png';
@@ -564,9 +388,6 @@ function registerUnconfig(ipcMain, options = {}) {
       const destPath = path.join(creditsDir, destName);
       fs.copyFileSync(result.filePaths[0], destPath);
 
-      // Store the path the same way the shipped pages do it
-      // ("mod-credits/xxx.png") so it's a real, shippable asset and
-      // not a local-only path other players can't see.
       const relImage = `${path.basename(creditsDir)}/${destName}`;
       updatePage1Attributes(creditsFile, { image: relImage, noImage: 'false' });
 
@@ -591,15 +412,6 @@ function registerUnconfig(ipcMain, options = {}) {
     }
   });
 
-  // ---------------------------------------------------------------
-  // Fonts
-  // ---------------------------------------------------------------
-
-  // Scans the font/ folder for files that aren't wired into the CSS yet
-  // (e.g. sf-mono, or anything dropped in manually) and registers them
-  // with a synthetic @font-face so they become selectable. Different
-  // weight files that share a base name (raleway-bold, raleway-regular...)
-  // collapse into separate families, same as the shipped raleway ones do.
   function discoverAndRegisterFonts() {
     let css = fs.readFileSync(cssFile, 'utf8');
     let entries = [];
@@ -756,7 +568,7 @@ function registerUnconfig(ipcMain, options = {}) {
       }
 
       fs.writeFileSync(cssFile, css, 'utf8');
-      try { fs.unlinkSync(path.join(fontDir, removedFile)); } catch (_) { /* already gone */ }
+      try { fs.unlinkSync(path.join(fontDir, removedFile)); } catch (_) { }
 
       return { ok: true };
     } catch (err) {
@@ -764,10 +576,6 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: false, error: String(err) };
     }
   });
-
-  // ---------------------------------------------------------------
-  // Image assets (SVG previews with restore-to-default)
-  // ---------------------------------------------------------------
 
   ipcMain.handle('unconfig:get-image-assets', () => {
     try {
@@ -844,10 +652,6 @@ function registerUnconfig(ipcMain, options = {}) {
     }
   });
 
-  // ---------------------------------------------------------------
-  // Menu music on/off toggle
-  // ---------------------------------------------------------------
-
   ipcMain.handle('unconfig:get-menu-music-enabled', () => {
     try {
       const css = fs.readFileSync(cssFile, 'utf8');
@@ -873,10 +677,6 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: false, error: String(err) };
     }
   });
-
-  // ---------------------------------------------------------------
-  // Version icons (versions.xml)
-  // ---------------------------------------------------------------
 
   ipcMain.handle('unconfig:get-version-icons', () => {
     try {

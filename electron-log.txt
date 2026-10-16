@@ -1,2 +1,0 @@
-
-DevTools listening on ws://127.0.0.1:9222/devtools/browser/f7ddaa7d-ba54-4674-b793-4cec06dcf9dc

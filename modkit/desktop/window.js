@@ -6,7 +6,7 @@ let TOOLS = [];
 
 let desktopWindow = null;
 let ubmWindow = null;
-const detachedWindows = {}; // toolId -> BrowserWindow
+const detachedWindows = {};
 
 const TACH_PILL_JS = `
 (function() {
@@ -35,7 +35,6 @@ const TACH_PILL_JS = `
   document.body.appendChild(pill);
 })();
 `;
-
 
 function registerDesktop(ipcMain, options = {}) {
 
@@ -105,9 +104,6 @@ function registerDesktop(ipcMain, options = {}) {
       }
     });
 
-    // Poll for the tach-pill click signal, since executeJavaScript can't
-    // call back into the main process directly without a full preload
-    // rewrite for every tool — this keeps existing tool preloads untouched.
     const pollId = setInterval(async () => {
       if (win.isDestroyed()) { clearInterval(pollId); return; }
       try {
@@ -119,7 +115,7 @@ function registerDesktop(ipcMain, options = {}) {
             desktopWindow.webContents.send('desktop:tool-attach-requested', toolId);
           }
         }
-      } catch (_) { /* window mid-navigation, ignore this tick */ }
+      } catch (_) { }
     }, 400);
 
     detachedWindows[toolId] = win;
@@ -191,7 +187,6 @@ function registerDesktop(ipcMain, options = {}) {
 
 function openDesktop(BrowserWindowClass = DefaultBrowserWindow) {
 
-
   if (desktopWindow && !desktopWindow.isDestroyed()) {
 
     desktopWindow.focus();
@@ -199,7 +194,6 @@ function openDesktop(BrowserWindowClass = DefaultBrowserWindow) {
     return desktopWindow;
 
   }
-
 
   desktopWindow = new BrowserWindowClass({
 
@@ -230,7 +224,6 @@ function openDesktop(BrowserWindowClass = DefaultBrowserWindow) {
     },
 
   });
-
 
   desktopWindow.loadFile(path.join(__dirname, 'index.html'));
 

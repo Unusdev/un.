@@ -34,10 +34,4 @@ contextBridge.exposeInMainWorld('unconfig', {
   getMenuMusicEnabled: () => ipcRenderer.invoke('unconfig:get-menu-music-enabled'),
   setMenuMusicEnabled: (enabled) => ipcRenderer.invoke('unconfig:set-menu-music-enabled', { enabled }),
 
-  getGlassBlur: () => ipcRenderer.invoke('unconfig:get-glass-blur'),
-  setGlassBlur: (px) => ipcRenderer.invoke('unconfig:set-glass-blur', { px }),
-
-  getGlassTransparency: () => ipcRenderer.invoke('unconfig:get-glass-transparency'),
-  setGlassTransparency: (transparency) => ipcRenderer.invoke('unconfig:set-glass-transparency', { transparency }),
-
 });

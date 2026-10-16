@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprite Sheet Maker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="bench" class="screen">
+  <header class="bar">
+    <button id="modeBtn"></button>
+    <span class="grow"></span>
+    <span id="status"></span>
+    <button id="libBtn">Parts <b id="libCount"></b></button>
+  </header>
+  <div class="floor">
+    <section class="stage"><canvas id="view"></canvas></section>
+    <aside class="drawer">
+      <nav id="tabs"></nav>
+      <div id="panel"></div>
+    </aside>
+  </div>
+  <footer class="deck">
+    <div class="strip" id="strip"></div>
+    <div class="acts">
+      <button id="previewBtn" class="ghost">preview</button>
+      <button id="exportBtn" class="primary">Export PNG</button>
+    </div>
+  </footer>
+</main>
+
+<aside id="lib" class="lib" hidden></aside>
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+<datalist id="groupList"></datalist>
+<script src="detect.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

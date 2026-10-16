@@ -232,6 +232,16 @@ app.whenReady().then(() => {
         id: "unconfig",
         label: "unConfig",
         icon: "unconfigicon.png"
+      },
+      {
+        id: "ssmaker",
+        label: "unSprite",
+        icon: "spriteicon.png",
+      },
+      {
+        id: "export",
+        label: "Export",
+        icon: "exporticon.png",
       }
     ]
   });
