@@ -148,10 +148,29 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>Credits</h2>
-        <p>Only the first credits page can be customized. Add yourself or your mod team here.</p>
+        <h2>Credits &amp; Mod Info</h2>
+        <p>Edit the first page of each tab. Pick which tab shows first in the game.</p>
       </div>
       <div class="card-body">
+        <div class="file-actions" role="tablist" style="margin-bottom:14px;">
+          <button class="btn btn-primary" role="tab" aria-selected="true" data-credits-target="credits">Credits</button>
+          <button class="btn btn-ghost" role="tab" aria-selected="false" data-credits-target="modinfo">Mod Info</button>
+        </div>
+        <div class="field">
+          <label for="creditsOrder">Tab Order In Game</label>
+          <select class="text-input" id="creditsOrder">
+            <option value="credits,modinfo">Credits first, then Mod Info</option>
+            <option value="modinfo,credits">Mod Info first, then Credits</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Show In Game</label>
+          <label class="check-row"><input type="checkbox" id="showCredits"> Credits</label>
+          <label class="check-row"><input type="checkbox" id="showModInfo"> Mod Info</label>
+        </div>
+
+        <div class="divider"></div>
+
         <div class="credits-image-row">
           <div class="credits-preview" id="creditsPreview">No image</div>
           <div class="file-actions">
@@ -173,7 +192,7 @@
           </p>
         </div>
         <div class="card-footer">
-          <button class="btn btn-primary" id="saveCreditsBtn">Save Credits</button>
+          <button class="btn btn-primary" id="saveCreditsBtn">Save Page</button>
           <p class="status" id="creditsStatus"></p>
         </div>
       </div>

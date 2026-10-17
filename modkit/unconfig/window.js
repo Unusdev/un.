@@ -89,15 +89,54 @@ function resolvePreviewSrc(creditsFile, image) {
   return 'file://' + abs.replace(/\\/g, '/');
 }
 
-function clearCustomCreditsImages(creditsDir) {
+const MODINFO_TEMPLATE = `<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+UBM MOD INFO
+-->
+
+<modinfo>
+
+    <page
+        noImage="true"
+        image=""
+        title="MOD INFO"
+        text="Write about your mod here. Supports (!line), (!bold/text) and (!italic/text)."
+    />
+
+</modinfo>
+`;
+
+const CREDITS_ORDER_KEYS = ['credits', 'modinfo'];
+
+function setXmlAttr(attrs, name, value) {
+  const re = new RegExp(`\\b${name}\\s*=\\s*"[^"]*"`);
+  return re.test(attrs)
+    ? attrs.replace(re, `${name}="${value}"`)
+    : `${attrs} ${name}="${value}"`;
+}
+
+function normalizeCreditsOrder(value) {
+  const parts = String(value || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s, i, a) => CREDITS_ORDER_KEYS.includes(s) && a.indexOf(s) === i);
+  for (const key of CREDITS_ORDER_KEYS) {
+    if (!parts.includes(key)) parts.push(key);
+  }
+  return parts.join(',');
+}
+
+function clearCustomCreditsImages(creditsDir, prefix = 'page1-custom') {
   let entries = [];
   try {
     entries = fs.readdirSync(creditsDir);
   } catch (_) {
     return;
   }
+  const re = new RegExp(`^${prefix}\\.`, 'i');
   for (const f of entries) {
-    if (/^page1-custom\./i.test(f)) {
+    if (re.test(f)) {
       try { fs.unlinkSync(path.join(creditsDir, f)); } catch (_) { }
     }
   }
@@ -344,35 +383,55 @@ function registerUnconfig(ipcMain, options = {}) {
     }
   });
 
-  ipcMain.handle('unconfig:get-credits-page1', () => {
+  const modInfoFile = path.join(path.dirname(creditsFile), 'modinfo.xml');
+  const PAGE_TARGETS = {
+    credits: { file: creditsFile, prefix: 'page1-custom', label: 'Credits' },
+    modinfo: { file: modInfoFile, prefix: 'modinfo-custom', label: 'Mod Info' },
+  };
+
+  function targetFor(opts) {
+    return PAGE_TARGETS[opts && opts.target === 'modinfo' ? 'modinfo' : 'credits'];
+  }
+
+  function ensureTargetFile(t) {
+    if (t.file === creditsFile || fs.existsSync(t.file)) return;
+    fs.writeFileSync(t.file, MODINFO_TEMPLATE, 'utf8');
+  }
+
+  ipcMain.handle('unconfig:get-credits-page1', (event, opts = {}) => {
     try {
-      const page = parsePage1(creditsFile);
-      if (!page) return { ok: false, error: 'No credit pages found.' };
-      return { ok: true, ...page, previewSrc: resolvePreviewSrc(creditsFile, page.image) };
+      const t = targetFor(opts);
+      ensureTargetFile(t);
+      const page = parsePage1(t.file);
+      if (!page) return { ok: false, error: `No ${t.label} pages found.` };
+      return { ok: true, ...page, previewSrc: resolvePreviewSrc(t.file, page.image) };
     } catch (err) {
       console.error('[unconfig] failed to read credits page 1:', err);
       return { ok: false, error: String(err) };
     }
   });
 
-  ipcMain.handle('unconfig:set-credits-page1', (event, { title, text } = {}) => {
+  ipcMain.handle('unconfig:set-credits-page1', (event, { target, title, text } = {}) => {
     try {
-      updatePage1Attributes(creditsFile, {
+      const t = targetFor({ target });
+      ensureTargetFile(t);
+      updatePage1Attributes(t.file, {
         title: typeof title === 'string' ? title : '',
         text: typeof text === 'string' ? text : ''
       });
-      const page = parsePage1(creditsFile);
-      return { ok: true, ...page, previewSrc: resolvePreviewSrc(creditsFile, page.image) };
+      const page = parsePage1(t.file);
+      return { ok: true, ...page, previewSrc: resolvePreviewSrc(t.file, page.image) };
     } catch (err) {
       console.error('[unconfig] failed to save credits page 1:', err);
       return { ok: false, error: String(err) };
     }
   });
 
-  ipcMain.handle('unconfig:pick-credits-image', async (event) => {
+  ipcMain.handle('unconfig:pick-credits-image', async (event, opts = {}) => {
+    const t = targetFor(opts);
     const win = BrowserWindow.fromWebContents(event.sender);
     const result = await dialog.showOpenDialog(win, {
-      title: 'Choose Credits Image',
+      title: `Choose ${t.label} Image`,
       properties: ['openFile'],
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
     });
@@ -380,34 +439,109 @@ function registerUnconfig(ipcMain, options = {}) {
       return { ok: false, canceled: true };
     }
     try {
-      const creditsDir = path.dirname(creditsFile);
-      clearCustomCreditsImages(creditsDir);
+      ensureTargetFile(t);
+      const creditsDir = path.dirname(t.file);
+      clearCustomCreditsImages(creditsDir, t.prefix);
 
       const ext = path.extname(result.filePaths[0]) || '.png';
-      const destName = `page1-custom${ext}`;
+      const destName = `${t.prefix}${ext}`;
       const destPath = path.join(creditsDir, destName);
       fs.copyFileSync(result.filePaths[0], destPath);
 
       const relImage = `${path.basename(creditsDir)}/${destName}`;
-      updatePage1Attributes(creditsFile, { image: relImage, noImage: 'false' });
+      updatePage1Attributes(t.file, { image: relImage, noImage: 'false' });
 
-      const page = parsePage1(creditsFile);
-      return { ok: true, ...page, previewSrc: resolvePreviewSrc(creditsFile, page.image) };
+      const page = parsePage1(t.file);
+      return { ok: true, ...page, previewSrc: resolvePreviewSrc(t.file, page.image) };
     } catch (err) {
       console.error('[unconfig] failed to set credits image:', err);
       return { ok: false, error: String(err) };
     }
   });
 
-  ipcMain.handle('unconfig:remove-credits-image', () => {
+  ipcMain.handle('unconfig:remove-credits-image', (event, opts = {}) => {
     try {
-      const creditsDir = path.dirname(creditsFile);
-      clearCustomCreditsImages(creditsDir);
-      updatePage1Attributes(creditsFile, { image: '', noImage: 'true' });
-      const page = parsePage1(creditsFile);
+      const t = targetFor(opts);
+      ensureTargetFile(t);
+      clearCustomCreditsImages(path.dirname(t.file), t.prefix);
+      updatePage1Attributes(t.file, { image: '', noImage: 'true' });
+      const page = parsePage1(t.file);
       return { ok: true, ...page, previewSrc: null };
     } catch (err) {
       console.error('[unconfig] failed to remove credits image:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  function readRootFlags() {
+    const xml = fs.readFileSync(creditsFile, 'utf8');
+    const m = xml.match(/<credits\b[^>]*>/);
+    const tag = m ? m[0] : '';
+    return {
+      credits: getAttr(tag, 'showCredits', 'true') !== 'false',
+      modinfo: getAttr(tag, 'showModInfo', 'true') !== 'false',
+    };
+  }
+
+  ipcMain.handle('unconfig:get-credits-visibility', () => {
+    try {
+      return { ok: true, ...readRootFlags() };
+    } catch (err) {
+      console.error('[unconfig] failed to read credits visibility:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-credits-visibility', (event, { target, enabled } = {}) => {
+    try {
+      const key = target === 'modinfo' ? 'modinfo' : 'credits';
+      const flags = readRootFlags();
+      flags[key] = Boolean(enabled);
+      let xml = fs.readFileSync(creditsFile, 'utf8');
+      const rootRe = /<credits\b([^>]*?)(\/?)>/;
+      const m = xml.match(rootRe);
+      if (!m) return { ok: false, error: 'Could not find the <credits> element in credits.xml.' };
+      let attrs = setXmlAttr(m[1], 'showCredits', String(flags.credits));
+      attrs = setXmlAttr(attrs, 'showModInfo', String(flags.modinfo));
+      xml = xml.replace(rootRe, `<credits${attrs}${m[2]}>`);
+      fs.writeFileSync(creditsFile, xml, 'utf8');
+      return { ok: true, ...flags };
+    } catch (err) {
+      console.error('[unconfig] failed to save credits visibility:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:get-credits-order', () => {
+    try {
+      const xml = fs.readFileSync(creditsFile, 'utf8');
+      const m = xml.match(/<credits\b[^>]*>/);
+      const raw = m ? getAttr(m[0], 'order', '') : '';
+      return { ok: true, order: normalizeCreditsOrder(raw) };
+    } catch (err) {
+      console.error('[unconfig] failed to read credits order:', err);
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('unconfig:set-credits-order', (event, { order } = {}) => {
+    try {
+      const value = normalizeCreditsOrder(order);
+      let xml = fs.readFileSync(creditsFile, 'utf8');
+      const rootRe = /<credits\b([^>]*?)(\/?)>/;
+      const m = xml.match(rootRe);
+      if (!m) return { ok: false, error: 'Could not find the <credits> element in credits.xml.' };
+      let attrs = m[1];
+      if (/\border\s*=\s*"[^"]*"/.test(attrs)) {
+        attrs = attrs.replace(/\border\s*=\s*"[^"]*"/, `order="${value}"`);
+      } else {
+        attrs += ` order="${value}"`;
+      }
+      xml = xml.replace(rootRe, `<credits${attrs}${m[2]}>`);
+      fs.writeFileSync(creditsFile, xml, 'utf8');
+      return { ok: true, order: value };
+    } catch (err) {
+      console.error('[unconfig] failed to save credits order:', err);
       return { ok: false, error: String(err) };
     }
   });

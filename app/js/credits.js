@@ -11,37 +11,103 @@ document.addEventListener("DOMContentLoaded", () => {
     let content = null;
     let isAnimating = false;
 
-    // Bounds for the credits image container — actual image aspect ratio
-    // is used within these limits, so square/portrait/panoramic images
-    // all size sensibly instead of being forced into one fixed shape.
     const MAX_IMG_HEIGHT = 380;
     const MIN_IMG_HEIGHT = 120;
+
+    const THEMES = {
+        dark: {
+            overlay: "rgba(18,18,18,.94)",
+            window: "#1e1e20",
+            border: "rgba(255,255,255,.12)",
+            text: "#ffffff",
+            button: "rgba(255,255,255,.1)",
+            buttonText: "rgba(255,255,255,.85)",
+            line: "rgba(255,255,255,.15)",
+            tile: "rgba(255,255,255,.04)",
+            shadow: "0 25px 80px rgba(0,0,0,.5)"
+        },
+        light: {
+            overlay: "rgba(250,250,250,.94)",
+            window: "#ffffff",
+            border: "rgba(0,0,0,.1)",
+            text: "#1c1c1e",
+            button: "rgba(0,0,0,.06)",
+            buttonText: "rgba(0,0,0,.75)",
+            line: "rgba(0,0,0,.12)",
+            tile: "rgba(0,0,0,.04)",
+            shadow: "0 25px 80px rgba(0,0,0,.18)"
+        }
+    };
+
+    function applyTheme() {
+        const t = document.body.classList.contains("darkmode") ? THEMES.dark : THEMES.light;
+
+        popup.style.setProperty("--cr-overlay", t.overlay);
+        popup.style.setProperty("--cr-window", t.window);
+        popup.style.setProperty("--cr-border", t.border);
+        popup.style.setProperty("--cr-text", t.text);
+        popup.style.setProperty("--cr-button", t.button);
+        popup.style.setProperty("--cr-button-text", t.buttonText);
+        popup.style.setProperty("--cr-line", t.line);
+        popup.style.setProperty("--cr-tile", t.tile);
+        popup.style.setProperty("--cr-shadow", t.shadow);
+    }
+
+    async function fetchCreditsFile(url) {
+        const response = await fetch(url, { cache: "no-store" });
+
+        if (!response.ok) return null;
+
+        const xml = new DOMParser().parseFromString(
+            await response.text(),
+            "application/xml"
+        );
+
+        if (xml.querySelector("parsererror")) return null;
+
+        return {
+            order: xml.documentElement.getAttribute("order") || "",
+            showCredits: xml.documentElement.getAttribute("showCredits") !== "false",
+            showModInfo: xml.documentElement.getAttribute("showModInfo") !== "false",
+            list: [...xml.querySelectorAll("page")].map(page => ({
+                title: page.getAttribute("title") || "",
+                text: page.getAttribute("text") || "",
+                image: page.getAttribute("image") || "",
+                noImage: page.getAttribute("noImage") === "true"
+            }))
+        };
+    }
 
     async function loadCredits() {
         if (pages.length) return;
 
-        const response = await fetch("mod-credits/credits.xml", { cache: "no-store" });
+        const main = await fetchCreditsFile("mod-credits/credits.xml");
 
-        if (!response.ok) {
-            throw new Error(`Failed to load credits.xml: ${response.status}`);
+        if (!main) {
+            throw new Error("Failed to load credits.xml");
         }
 
-        const xmlText = await response.text();
-        const xml = new DOMParser().parseFromString(
-            xmlText,
-            "application/xml"
-        );
+        const info = await fetchCreditsFile("mod-credits/modinfo.xml")
+            .catch(() => null);
 
-        if (xml.querySelector("parsererror")) {
-            throw new Error("Invalid credits.xml");
+        const groups = {
+            credits: main.showCredits ? main.list.slice(0, 1) : [],
+            modinfo: info && main.showModInfo ? info.list : []
+        };
+
+        const order = (main.order || "credits,modinfo")
+            .split(",")
+            .map(key => key.trim())
+            .filter(key => key in groups);
+
+        for (const key of Object.keys(groups)) {
+            if (!order.includes(key)) order.push(key);
         }
 
-        pages = [...xml.querySelectorAll("page")].map(page => ({
-            title: page.getAttribute("title") || "",
-            text: page.getAttribute("text") || "",
-            image: page.getAttribute("image") || "",
-            noImage: page.getAttribute("noImage") === "true"
-        }));
+        // Page 1 of each tab is customizable and follows the chosen order.
+        // Every other credits page is fixed and always shows.
+        const fixed = main.list.slice(1);
+        pages = [...order.flatMap(key => groups[key]), ...fixed];
 
         if (!pages.length) {
             throw new Error("No credit pages found");
@@ -53,7 +119,7 @@ document.addEventListener("DOMContentLoaded", () => {
             .replace(/\(!line\)/g, "<br>")
             .replace(
                 /\(!hr\)/g,
-                '<hr style="border:0;border-top:1px solid rgba(255,255,255,.15);margin:24px 0">'
+                '<hr style="border:0;border-top:1px solid var(--cr-line);margin:24px 0">'
             )
             .replace(/\(!bold\/(.*?)\)/g, "<b>$1</b>")
             .replace(/\(!italic\/(.*?)\)/g, "<i>$1</i>")
@@ -77,9 +143,7 @@ document.addEventListener("DOMContentLoaded", () => {
             display:flex;
             align-items:center;
             justify-content:center;
-            background:var(--glass-dark-bac, rgba(24,24,24,1));
-            backdrop-filter:var(--glass-blur, blur(14px));
-            -webkit-backdrop-filter:var(--glass-blur, blur(14px));
+            background:var(--cr-overlay, rgba(18,18,18,.94));
             opacity:0;
             pointer-events:none;
             transition:opacity .35s cubic-bezier(.22,1,.36,1);
@@ -92,14 +156,12 @@ document.addEventListener("DOMContentLoaded", () => {
         max-width:90vw;
         padding:42px;
         box-sizing:border-box;
-        background:var(--glass-dark-pop, rgba(30,30,32,.92));
-        backdrop-filter:var(--glass-blur, blur(14px));
-        -webkit-backdrop-filter:var(--glass-blur, blur(14px));
-        color:white;
+        background:var(--cr-window, #1e1e20);
+        color:var(--cr-text, #ffffff);
         text-align:center;
-        border:1px solid rgba(255,255,255,.12);
+        border:1px solid var(--cr-border, rgba(255,255,255,.12));
         border-radius:18px;
-        box-shadow:0 25px 80px rgba(0,0,0,.5);
+        box-shadow:var(--cr-shadow, 0 25px 80px rgba(0,0,0,.5));
         transform-origin:center;
         transform:scale(.96) translateY(10px);
         opacity:0;
@@ -120,8 +182,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     padding:0;
                     border:0;
                     border-radius:50%;
-                    background:rgba(255,255,255,.1);
-                    color:rgba(255,255,255,.8);
+                    background:var(--cr-button, rgba(255,255,255,.1));
+                    color:var(--cr-button-text, rgba(255,255,255,.85));
                     font-size:20px;
                     line-height:28px;
                     cursor:pointer;
@@ -162,8 +224,8 @@ document.addEventListener("DOMContentLoaded", () => {
                         padding:0;
                         border:0;
                         border-radius:50%;
-                        background:rgba(255,255,255,.1);
-                        color:white;
+                        background:var(--cr-button, rgba(255,255,255,.1));
+                        color:var(--cr-text, #ffffff);
                         font-size:25px;
                         line-height:36px;
                         cursor:pointer;
@@ -181,8 +243,8 @@ document.addEventListener("DOMContentLoaded", () => {
                         padding:0;
                         border:0;
                         border-radius:50%;
-                        background:rgba(255,255,255,.1);
-                        color:white;
+                        background:var(--cr-button, rgba(255,255,255,.1));
+                        color:var(--cr-text, #ffffff);
                         font-size:25px;
                         line-height:36px;
                         cursor:pointer;
@@ -208,9 +270,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function updatePage() {
         const page = pages[currentPage];
-        const window = popup.querySelector("#credits-window");
+        const win = popup.querySelector("#credits-window");
 
-        window.style.width = `${getPageWidth(page)}px`;
+        win.style.width = `${getPageWidth(page)}px`;
 
         popup.querySelector("#credits-title").textContent = page.title;
 
@@ -240,8 +302,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 margin:0 auto 22px;
                 border-radius:14px;
                 overflow:hidden;
-                background:rgba(255,255,255,.04);
-                box-shadow:0 12px 30px rgba(0,0,0,.3);
+                background:var(--cr-tile, rgba(255,255,255,.04));
+                box-shadow:0 12px 30px rgba(0,0,0,.2);
                 display:flex;
                 align-items:center;
                 justify-content:center;
@@ -289,10 +351,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // The window frame now mirrors the same squash/stretch scale steps as
-    // the inner content, on the same schedule, so the border and its
-    // contents squish together instead of the frame just resizing on a
-    // separate, non-bouncy curve.
     function changePage(direction) {
         if (isAnimating || !pages.length) return;
 
@@ -302,16 +360,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
         isAnimating = true;
 
-        const window = popup.querySelector("#credits-window");
+        const win = popup.querySelector("#credits-window");
 
-        const oldWidth = window.offsetWidth;
-        const oldHeight = window.offsetHeight;
+        const oldWidth = win.offsetWidth;
+        const oldHeight = win.offsetHeight;
         const newWidth = getPageWidth(pages[nextPage]);
 
-        // Phase 1: squish out (first bounce bump) — frame + content together
-        window.style.transition =
+        win.style.transition =
             "width .5s cubic-bezier(.22,1,.36,1), height .5s cubic-bezier(.22,1,.36,1), transform .18s cubic-bezier(.4,0,.2,1)";
-        window.style.transform = "scaleX(1.08) scaleY(.92)";
+        win.style.transform = "scaleX(1.08) scaleY(.92)";
 
         content.style.transition =
             "transform .18s cubic-bezier(.4,0,.2,1), opacity .2s ease";
@@ -320,10 +377,9 @@ document.addEventListener("DOMContentLoaded", () => {
             "scaleX(1.08) scaleY(.92)";
 
         setTimeout(() => {
-            // Phase 2: squash + slide out — frame squashes with the content
-            window.style.transition =
+            win.style.transition =
                 "width .5s cubic-bezier(.22,1,.36,1), height .5s cubic-bezier(.22,1,.36,1), transform .3s cubic-bezier(.4,0,.2,1)";
-            window.style.transform = "scaleX(.92) scaleY(1.08)";
+            win.style.transform = "scaleX(.92) scaleY(1.08)";
 
             content.style.transition =
                 "transform .3s cubic-bezier(.4,0,.2,1), opacity .25s ease";
@@ -340,14 +396,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 updatePage();
 
-                // Snap both frame and content back to the pre-entrance pose
-                // with no transition, then force a reflow before animating in.
-                window.style.transition = "none";
-                window.style.width = `${oldWidth}px`;
-                window.style.height = `${oldHeight}px`;
-                window.style.transform = "scaleX(.92) scaleY(1.08)";
+                win.style.transition = "none";
+                win.style.width = `${oldWidth}px`;
+                win.style.height = `${oldHeight}px`;
+                win.style.transform = "scaleX(.92) scaleY(1.08)";
 
-                void window.offsetWidth;
+                void win.offsetWidth;
 
                 content.style.transition = "none";
 
@@ -360,15 +414,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
-                        // Phase 3: bounce in — frame resize now uses the same
-                        // elastic easing as the content's spring-back, so the
-                        // border overshoots and settles right alongside it.
-                        window.style.transition =
+                        win.style.transition =
                             "width .55s cubic-bezier(.34,1.56,.64,1), height .55s cubic-bezier(.34,1.56,.64,1), transform .55s cubic-bezier(.34,1.56,.64,1)";
 
-                        window.style.width = `${newWidth}px`;
-                        window.style.height = "auto";
-                        window.style.transform = "scaleX(1) scaleY(1)";
+                        win.style.width = `${newWidth}px`;
+                        win.style.height = "auto";
+                        win.style.transform = "scaleX(1) scaleY(1)";
 
                         content.style.transition =
                             "transform .55s cubic-bezier(.34,1.56,.64,1), opacity .32s ease";
@@ -379,7 +430,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         content.style.opacity = "1";
 
                         setTimeout(() => {
-                            window.style.height = "";
+                            win.style.height = "";
                             isAnimating = false;
                         }, 550);
                     });
@@ -389,24 +440,26 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function open() {
+        applyTheme();
+
         popup.style.pointerEvents = "auto";
         popup.style.opacity = "1";
 
-        const window = popup.querySelector("#credits-window");
+        const win = popup.querySelector("#credits-window");
 
         requestAnimationFrame(() => {
-            window.style.transform = "scale(1) translateY(0)";
-            window.style.opacity = "1";
+            win.style.transform = "scale(1) translateY(0)";
+            win.style.opacity = "1";
         });
     }
 
     function close() {
         if (!popup) return;
 
-        const window = popup.querySelector("#credits-window");
+        const win = popup.querySelector("#credits-window");
 
-        window.style.transform = "scale(.96) translateY(10px)";
-        window.style.opacity = "0";
+        win.style.transform = "scale(.96) translateY(10px)";
+        win.style.opacity = "0";
 
         popup.style.opacity = "0";
         popup.style.pointerEvents = "none";

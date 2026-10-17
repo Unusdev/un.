@@ -605,3 +605,38 @@ p.status { margin: 8px 0 0; }
   color: var(--text-faint);
   line-height: 1.5;
 }
+
+:root { --aqua-tools: 1; }
+button, .back-btn, .btn, .version-card, .polo-tile, .misc-card, .editor-card, .loop-step-btn, .bonus-step-btn, .undo-link {
+  border-radius: 5px !important;
+}
+.version-card, .polo-tile, .misc-card, .editor-card, .dock-icon-inner, .dock-bar, .config-readonly, .bonus-file-card, .hvt-segment-row, .image-asset-row {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.version-card:hover, .polo-tile:hover { background: rgba(255,255,255,0.04) !important; }
+.version-card-badge, .polo-editor-index, .badge {
+  border-radius: 14px !important;
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0.04) 48%, rgba(0,0,0,0.14) 52%, rgba(0,0,0,0.05) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 4px rgba(0,0,0,0.4);
+}
+.btn-primary, .loop-step-btn.active, .bonus-step-btn.active, .hvt-style-btn.active {
+  border-radius: 999px !important;
+  background-image: linear-gradient(180deg, #e3d4ff 0%, #c4a8f8 48%, #a27ee9 52%, #c4a8f8 100%) !important;
+  color: var(--on-primary) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(0,0,0,0.4) !important;
+}
+button:not(.ghost), .btn-ghost, .back-btn, .loop-step-btn, .bonus-step-btn {
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.03) 48%, rgba(0,0,0,0.14) 52%, rgba(0,0,0,0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 1px 2px rgba(0,0,0,0.35);
+  border: 1px solid rgba(0,0,0,0.35) !important;
+}
+.subhead, .misc-section-title, .editor-card h3, .sec h3 { display: none !important; }
+.polos-title { font-size: 18px; }
+.dock-icon-inner img, img[src*="Icon"] {
+  filter: sepia(1) saturate(4) hue-rotate(228deg) brightness(0.95);
+}
+.dock-icon-inner { border-radius: 16px !important; }
+.dock-icon-inner { background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.12), rgba(255,255,255,0) 60%), var(--accent-soft) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 6px 14px rgba(0,0,0,0.4) !important; }
+

@@ -293,38 +293,85 @@ const chooseCreditsImageBtn = document.getElementById('chooseCreditsImageBtn');
 const removeCreditsImageBtn = document.getElementById('removeCreditsImageBtn');
 const saveCreditsBtn = document.getElementById('saveCreditsBtn');
 const creditsStatus = document.getElementById('creditsStatus');
+const creditsOrder = document.getElementById('creditsOrder');
+const creditsTabBtns = document.querySelectorAll('[data-credits-target]');
+
+const CREDITS_LABELS = { credits: 'Credits', modinfo: 'Mod Info' };
+let creditsTarget = 'credits';
 
 function renderCreditsPreview(previewSrc) {
   if (previewSrc) {
-    creditsPreview.innerHTML = `<img src="${previewSrc}" alt="Credits page 1 image">`;
+    creditsPreview.innerHTML = `<img src="${previewSrc}" alt="${CREDITS_LABELS[creditsTarget]} page 1 image">`;
   } else {
     creditsPreview.textContent = 'No image';
   }
 }
 
 async function loadCredits() {
-  const res = await window.unconfig.getCreditsPage1();
+  const res = await window.unconfig.getCreditsPage1({ target: creditsTarget });
   if (res.ok) {
     creditsTitle.value = res.title || '';
     creditsText.value = res.text || '';
     renderCreditsPreview(res.previewSrc);
   } else {
-    setStatus(creditsStatus, res.error || 'Could not load credits.', 'err');
+    setStatus(creditsStatus, res.error || `Could not load ${CREDITS_LABELS[creditsTarget]}.`, 'err');
   }
 }
+
+function setCreditsTab(target) {
+  creditsTarget = target;
+  for (const btn of creditsTabBtns) {
+    const active = btn.dataset.creditsTarget === target;
+    btn.classList.toggle('btn-primary', active);
+    btn.classList.toggle('btn-ghost', !active);
+    btn.setAttribute('aria-selected', String(active));
+  }
+  setStatus(creditsStatus, '');
+  loadCredits();
+}
+
+for (const btn of creditsTabBtns) {
+  btn.addEventListener('click', () => setCreditsTab(btn.dataset.creditsTarget));
+}
+
+async function loadCreditsOrder() {
+  const res = await window.unconfig.getCreditsOrder();
+  if (res.ok) {
+    creditsOrder.value = res.order;
+  } else {
+    setStatus(creditsStatus, res.error || 'Could not read the tab order.', 'err');
+  }
+}
+
+creditsOrder.addEventListener('change', async () => {
+  setStatus(creditsStatus, 'Saving order…');
+  creditsOrder.disabled = true;
+  try {
+    const res = await window.unconfig.setCreditsOrder({ order: creditsOrder.value });
+    if (res.ok) {
+      creditsOrder.value = res.order;
+      setStatus(creditsStatus, 'Tab order saved · restart Incredibox to see it.', 'ok');
+    } else {
+      setStatus(creditsStatus, res.error || 'Failed to save the tab order.', 'err');
+    }
+  } finally {
+    creditsOrder.disabled = false;
+  }
+});
 
 saveCreditsBtn.addEventListener('click', async () => {
   setStatus(creditsStatus, '');
   saveCreditsBtn.disabled = true;
   try {
     const res = await window.unconfig.setCreditsPage1({
+      target: creditsTarget,
       title: creditsTitle.value,
       text: creditsText.value,
     });
     if (res.ok) {
-      setStatus(creditsStatus, 'Credits page 1 updated.', 'ok');
+      setStatus(creditsStatus, `${CREDITS_LABELS[creditsTarget]} page 1 updated.`, 'ok');
     } else {
-      setStatus(creditsStatus, res.error || 'Failed to save credits.', 'err');
+      setStatus(creditsStatus, res.error || 'Failed to save.', 'err');
     }
   } finally {
     saveCreditsBtn.disabled = false;
@@ -335,7 +382,7 @@ chooseCreditsImageBtn.addEventListener('click', async () => {
   setStatus(creditsStatus, '');
   chooseCreditsImageBtn.disabled = true;
   try {
-    const res = await window.unconfig.pickCreditsImage();
+    const res = await window.unconfig.pickCreditsImage({ target: creditsTarget });
     if (res.canceled) {
     } else if (res.ok) {
       renderCreditsPreview(res.previewSrc);
@@ -352,7 +399,7 @@ removeCreditsImageBtn.addEventListener('click', async () => {
   setStatus(creditsStatus, '');
   removeCreditsImageBtn.disabled = true;
   try {
-    const res = await window.unconfig.removeCreditsImage();
+    const res = await window.unconfig.removeCreditsImage({ target: creditsTarget });
     if (res.ok) {
       renderCreditsPreview(null);
       setStatus(creditsStatus, 'Image removed.', 'ok');
@@ -363,6 +410,45 @@ removeCreditsImageBtn.addEventListener('click', async () => {
     removeCreditsImageBtn.disabled = false;
   }
 });
+
+const showCreditsBox = document.getElementById('showCredits');
+const showModInfoBox = document.getElementById('showModInfo');
+
+async function loadCreditsVisibility() {
+  const res = await window.unconfig.getCreditsVisibility();
+  if (res.ok) {
+    showCreditsBox.checked = res.credits;
+    showModInfoBox.checked = res.modinfo;
+  } else {
+    setStatus(creditsStatus, res.error || 'Could not read which tabs are on.', 'err');
+  }
+}
+
+async function onVisibilityChange(box, target) {
+  setStatus(creditsStatus, 'Saving…');
+  box.disabled = true;
+  try {
+    const res = await window.unconfig.setCreditsVisibility({ target, enabled: box.checked });
+    if (res.ok) {
+      showCreditsBox.checked = res.credits;
+      showModInfoBox.checked = res.modinfo;
+      setStatus(creditsStatus, 'Saved · restart Incredibox to see it.', 'ok');
+    } else {
+      box.checked = !box.checked;
+      setStatus(creditsStatus, res.error || 'Failed to save.', 'err');
+    }
+  } finally {
+    box.disabled = false;
+  }
+}
+
+showCreditsBox.addEventListener('change', () => onVisibilityChange(showCreditsBox, 'credits'));
+showModInfoBox.addEventListener('change', () => onVisibilityChange(showModInfoBox, 'modinfo'));
+
+loadCreditsVisibility();
+
+loadCreditsOrder();
+
 
 refreshMusicInfo();
 loadColors();

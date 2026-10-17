@@ -119,10 +119,6 @@ html {
     cursor: url('../img/idlecursor.png') 3 2, auto;
 }
 
-/* Custom cursor set. Idle = default arrow above. Click = pointing
-   hand on anything clickable. Holding = grabbing fist while a picto
-   is being dragged, hooked into the game's own .drag class so it
-   needs no JS - main.min.js already adds/removes .drag itself. */
 html body .mouseEvent .bt,
 html body .mouseEvent .bt-mini,
 html body .mouseEvent .tab,
@@ -2688,7 +2684,7 @@ body:not(.fluid) #box-top #box-bt #box-bt2 {
 
 #box-top #box-bt1 .bt {
     -webkit-transform: translateZ(0);
-    transform: translateZ(0)        
+    transform: translateZ(0)
 }
 
 #box-top #box-bt1 .bt.right {
@@ -5138,7 +5134,7 @@ video::-webkit-media-controls {
     border-radius: 24px;
     background-color: var(--glass-light-pop);
     border: 1px solid var(--glass-light-border);
-    box-shadow: 
+    box-shadow:
         0 1px 2px rgba(0,0,0,.08),
         0 8px 24px rgba(0,0,0,.16),
         0 24px 48px rgba(0,0,0,.12);
@@ -7012,10 +7008,6 @@ body.ultrawide .box-popup.middle .flex {
     color: #888
 }
 
-
-/*!
- * Generated with CSS Flag Sprite generator (https://www.flag-sprites.com/)
- */
 .flag {
     display: inline-block;
     width: 24px;
@@ -7984,7 +7976,7 @@ body.ultrawide .box-popup.middle .flex {
 #sp-select .icon#icon8 {
     display: none;
 }
-/* unconfig:auto-font */
+
 @font-face {
     font-family: Raleway;
     src: url(../font/raleway-black-webfont.woff2) format("woff2");
@@ -7992,13 +7984,12 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Sf Mono;
     src: url(../font/sf-mono-light.woff2) format("woff2");
     font-weight: 400;
     font-style: normal
-}/* unconfig:auto-font */
+}
 @font-face {
     font-family: Raleway;
     src: url(../font/raleway-italic-webfont.woff2) format("woff2");
@@ -8006,7 +7997,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Sf Mono;
     src: url(../font/sf-mono-regular.woff2) format("woff2");
@@ -8014,7 +8004,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Raleway;
     src: url(../font/raleway-thin-webfont.woff2) format("woff2");
@@ -8022,7 +8011,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Sf Mono;
     src: url(../font/sf-mono-light.woff) format("woff");
@@ -8030,7 +8018,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Raleway;
     src: url(../font/raleway-black-webfont.woff) format("woff");
@@ -8038,7 +8025,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Sf Mono;
     src: url(../font/sf-mono-regular.woff) format("woff");
@@ -8046,7 +8032,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Raleway;
     src: url(../font/raleway-italic-webfont.woff) format("woff");
@@ -8054,7 +8039,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-/* unconfig:auto-font */
 @font-face {
     font-family: Raleway;
     src: url(../font/raleway-thin-webfont.woff) format("woff");
@@ -8062,8 +8046,6 @@ body.ultrawide .box-popup.middle .flex {
     font-style: normal
 }
 
-
-/* --- Ported vicon/custom-icon system from RMB versions.xml loader --- */
 #sp-select .vicon {
   position: relative;
   display: inline-block;
@@ -8136,7 +8118,6 @@ body.ultrawide .box-popup.middle .flex {
   pointer-events: auto;
 }
 
-/* natural spring-pop reveal for version icons */
 #sp-select .vicon {
   transform: translateY(30px) scale(0.85);
   opacity: 0;
@@ -8159,7 +8140,6 @@ body.ultrawide .box-popup.middle .flex {
 #sp-select.iconsReady .vicon:nth-child(7) { transition-delay: 0.46s; }
 #sp-select.iconsReady .vicon:nth-child(8) { transition-delay: 0.52s; }
 
-/* subtle hover lift once revealed, feels alive rather than static */
 #sp-select.iconsReady .vicon:hover {
   transform: translateY(-4px) scale(1.03);
   transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -8169,7 +8149,6 @@ body.ultrawide .box-popup.middle .flex {
   transition: transform 0.1s ease-out;
 }
 
-/* --- Ported picto row layout (pictoline) --- */
 #game #box-bottom #box-picto {
   display: flex;
   flex-direction: column;
@@ -8191,10 +8170,10 @@ body.ultrawide .box-popup.middle .flex {
   margin: 0;
 }
 #game #box-bottom #box-picto .picto {
-  position: absolute; /* JS calculates exact top/left per picto - flex was wrong approach */
+  position: absolute;
 }
 #game #box-bottom #box-picto {
-  display: block; /* revert flex since JS handles positioning directly */
+  display: block;
 }
 #game #box-bottom #box-picto .pictoline {
   position: static;
@@ -8202,7 +8181,6 @@ body.ultrawide .box-popup.middle .flex {
   width: auto;
 }
 
-/* --- Picto sprite sheet position mapping (ported from RMB, matching sprite dims) --- */
 #game #box-bottom #box-picto .picto#picto0 .scale { background-position: calc((100% / 19) * 0) 0; }
 #game #box-bottom #box-picto .picto#picto1 .scale { background-position: calc((100% / 19) * 1) 0; }
 #game #box-bottom #box-picto .picto#picto2 .scale { background-position: calc((100% / 19) * 2) 0; }
@@ -8245,7 +8223,38 @@ body.ultrawide .box-popup.middle .flex {
     animation: bulPopIn 0.4s cubic-bezier(.34,1.56,.64,1) 0.08s both;
 }
 
+.bt-mini.bt-onoff {
+    background-color: #8c8c8c;
+    border: 1px solid #000;
+    box-sizing: border-box;
+}
+.bt-mini.bt-onoff.active {
+    background-color: #4a4a4a;
+    border-color: #000;
+}
+.bt-mini.bt-onoff.focused {
+    box-shadow: 0 0 0 2px #8c8c8c;
+}
+.darkmode .bt-mini.bt-onoff {
+    background-color: #666;
+    border: 1px solid #000;
+}
+.darkmode .bt-mini.bt-onoff.active {
+    background-color: #3a3a3a;
+    border-color: #000;
+}
+.darkmode .bt-mini.bt-onoff.focused {
+    box-shadow: 0 0 0 2px #666;
+}
 
-
-
-
+.bt-mini.bt-onoff .slider,
+.darkmode .bt-mini.bt-onoff .slider {
+    background-color: #f2f2f2;
+    border: 1px solid #000;
+    box-sizing: border-box;
+}
+.bt-mini.bt-onoff.active .slider,
+.darkmode .bt-mini.bt-onoff.active .slider {
+    background-color: #bdbdbd;
+    border-color: #000;
+}

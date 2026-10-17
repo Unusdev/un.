@@ -10,23 +10,31 @@
 <body>
   <div id="desktop">
     <div id="wallpaper"></div>
+
     <div id="menubar">
       <div class="mb-apple pod pod-logo" id="appleMenuBtn" title="Menu">
         <img class="menu-logo" src="UBMLogo.png" alt="Menu" draggable="false">
       </div>
+
       <div class="pod pod-title" id="activeTitle">Desktop</div>
       <div class="mb-spacer"></div>
-      <div class="pod pod-clock"><span id="clock"></span></div>
+      <div class="pod pod-clock">
+        <span id="clock"></span>
+      </div>
+
       <div class="apple-dropdown" id="appleDropdown">
         <div class="dd-item strong" id="ddAbout">About This Modding Build</div>
         <div class="dd-item strong" id="ddUpdateLog">Update Logs</div>
         <div class="dd-divider"></div>
         <div class="dd-item" id="ddQuit">Shutdown</div>
       </div>
+
       <div class="apple-dropdown" id="appDropdown"></div>
     </div>
+
     <div id="desktop-icons"></div>
     <div id="windows"></div>
+
     <div id="aboutModal" class="about-modal">
       <div class="about-box">
         <img class="about-logo" src="HOMELogo.png" alt="Logo" draggable="false">
@@ -37,60 +45,69 @@
         <button class="about-close" id="aboutCloseBtn">Close</button>
       </div>
     </div>
-        <div id="logModal" class="log-modal">
+
+    <div id="logModal" class="log-modal">
       <div class="update-box">
         <div class="log-title">UBM MABINI 2.0</div>
+
         <div class="log-scroll">
           <div class="log-sec">
-            <h4>3 NEW TOOLS!</h4>
+            <h4>2 NEW TOOLS!</h4>
             <ul>
-              <li>unSprite</li>
-              <li>Row Maker</li>
-              <li>Export</li>
+              <li>unSprite - Allows you to create sprite sheet.</li>
+              <li>Export - Exports the mod for modbox and a separate application (though it exports in EXE only)</li>
             </ul>
           </div>
+
           <div class="log-sec">
-            <h4>Desktop Is Now Purple Themed</h4>
+            <h4>Engine Related Notes</h4>
             <ul>
-              <li>lean theme</li>
+              <li>Removed Frosted Glass due to Lag</li>
+              <li>Mod Info Is Added on the Credits Section and is Optional, Same as Credits now</li>
             </ul>
           </div>
+
           <div class="log-sec">
             <h4>Mobile Version is Added</h4>
             <ul>
-              <li>with it’s own UI mimicking material</li>
+              <li>with it's own UI mimicking material</li>
             </ul>
           </div>
+
           <div class="log-sec">
-            <h4>Removed Frosted Glass (cuz it lags)</h4>
+            <h4>Desktop and Bug Fixes</h4>
+            <ul>
+              <li>Desktop UBM is Purple (lean) Themed and Change it's style.</li>
+              <li>The Menu Bar is interactable (for a bit, only unAttaching the application)</li>
+              <li>Fixed Bug where Credits doesn't sync with the bg Color</li>
+            </ul>
           </div>
+
           <div class="log-sec">
             <h4>UI Tweaks</h4>
             <ul>
-              <li>More Roundier Buttons and Shapes</li>
+              <li>Square so sharp it can cut</li>
               <li>unConfig is organized a bit</li>
             </ul>
           </div>
+
           <div class="log-sec">
             <h4>Text Guide is more Simpler</h4>
             <ul>
               <li>with my own words this time (it was AI but not anymore)</li>
             </ul>
           </div>
-          <div class="log-sec">
-            <h4>The Menu Bar is More Interactive now!</h4>
-            <ul>
-              <li>The Menu bar that displays what applications you open like “Desktop”, “unAnimate” and “unConfig” can now be interacted!, like tatch (which makes the tools as a window, and other functions for it too!)</li>
-            </ul>
-          </div>
+
+          <button class="about-close" id="updateCloseBtn">Close</button>
         </div>
-        <button class="about-close" id="updateCloseBtn">Close</button>
       </div>
     </div>
+
     <div id="dock-wrap">
       <div id="dock"></div>
     </div>
   </div>
+
   <script src="renderer.js"></script>
 </body>
 

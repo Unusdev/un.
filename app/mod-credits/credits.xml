@@ -4,13 +4,13 @@
 UBM CREDITS
 -->
 
-<credits>
+<credits order="credits,modinfo" showCredits="true" showModInfo="true">
 
     <page
         noImage="false"
         image="mod-credits/page1-custom.png"
         title="CREATED BY (YOUR NAME/TEAM)"
-        text="This Is Your Credits Tab, Add Yourself Or Your Mod Team In This Tab either by Text or Images or even Both!, By Just Using The Modding Toolkit."
+        text="PUT WATEVA YOU WANT IN HERE! YOUR NAME, INCLUDE YOU MEBERS (IF YOU WANT), image can be used to display your art and etc)"
     />
 
     <page

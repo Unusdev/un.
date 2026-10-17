@@ -537,3 +537,104 @@ select.text-input {
 .hex-field input { width: 0; }
 .badge, .bonus-file-state { border-radius: 8px; }
 .swatch-preview { width: 48px; height: 48px; }
+
+:root { --aqua-tools: 1; }
+button, .btn, .back-btn, .loop-step-btn, .bonus-step-btn, .undo-link, .hvt-style-btn {
+  border-radius: 5px !important;
+}
+button, .btn {
+  border: 1px solid rgba(0, 0, 0, 0.35) !important;
+}
+.btn-primary, .loop-step-btn.active, .bonus-step-btn.active, .hvt-style-btn.active {
+  border-radius: 999px !important;
+  background-image: linear-gradient(180deg, #d7c4fb 0%, #b9a0f5 48%, #9a77e6 52%, #b9a0f5 100%) !important;
+  color: #251a45 !important;
+  text-shadow: 0 1px 0 rgba(255,255,255,0.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 1px 2px rgba(0,0,0,0.4) !important;
+}
+.btn-ghost, .back-btn, .bonus-step-btn, .loop-step-btn, .hvt-style-btn {
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.03) 48%, rgba(0,0,0,0.12) 52%, rgba(0,0,0,0.04) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 1px 2px rgba(0,0,0,0.35) !important;
+}
+.card, .file-row, .image-asset-row, .config-readonly, .bonus-file-card, .hvt-segment-row, .polo-tile, .editor-card, .misc-card, .version-card, .color-block, .credits-preview, .image-asset-preview, .swatch-preview, .hex-field, .text-input, .config-input, .editor-name-input, .credits-image-row, .sound-slot-row, .editor-json-textarea {
+  border-radius: 5px !important;
+}
+.card, .color-block, .editor-card, .misc-card, .version-card, .polo-tile, .config-readonly, .bonus-file-card, .hvt-segment-row, .file-row, .image-asset-row {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.card { border-bottom: 1px solid rgba(255,255,255,0.08) !important; padding-left: 0 !important; padding-right: 0 !important; border-radius: 0 !important; margin-bottom: 0 !important; }
+.image-asset-row { border-bottom: 1px solid rgba(255,255,255,0.08) !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+.subhead, .misc-section-title, .editor-card h3, .sec h3, .divider { display: none !important; }
+.app-sub { margin-bottom: 18px; }
+.card-head h2 { font-size: 17px !important; }
+.hex-field, .text-input, .config-input, .editor-name-input, .swatch-preview, .color-block, .bonus-file-card, .hvt-segment-row, .file-row {
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.45) !important;
+}
+.swatch-preview, #colorPickerDark, #colorPickerLight, #editorColorPicker { box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 1px 2px rgba(0,0,0,0.4) !important; }
+
+:root { --aqua-tools-3: 1; }
+.card, .file-row, .color-block, .image-asset-row, .bonus-file-card, .config-readonly, .sound-slot-row, .hvt-segment-row {
+  background: rgba(255,255,255,0.06) !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 6px !important;
+}
+.card {
+  padding: 18px 20px !important;
+  margin-bottom: 14px !important;
+  border-bottom: none !important;
+}
+.image-asset-row { padding: 10px 12px !important; margin-bottom: 8px !important; border-bottom: none !important; }
+.card-head p, .app-sub { display: none !important; }
+.app-sub { margin-bottom: 18px !important; }
+.subhead, .divider { display: none !important; }
+:root { --aqua-tools-4: 1; }
+.card, .card-body, .file-row, .color-block, .image-asset-row, .bonus-file-card, .config-readonly, .sound-slot-row, .hvt-segment-row, .pair-grid > .color-block, .pair-grid .color-block:last-child, .field-grid, .pair-grid {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.file-row {
+  padding: 4px 0 !important;
+  margin-bottom: 12px !important;
+}
+.card {
+  margin-bottom: 36px !important;
+  padding: 0 !important;
+}
+.card-head h2 {
+  margin-bottom: 14px !important;
+}
+.card:nth-of-type(even) {
+  margin-left: 0 !important;
+  margin-bottom: 36px !important;
+}
+.image-asset-row { padding: 6px 0 !important; margin-bottom: 4px !important; }
+.card-footer { margin-top: 10px !important; }
+.divider, .subhead { display: none !important; }
+:root { --aqua-tools-5: 1; }
+#swatchDark, #swatchLight { display: none !important; }
+.field:has(#fontNameInput) { display: none !important; }
+
+/* --aqua-round: 1 */
+.btn {
+  border-radius: 999px !important;
+}
+.card {
+  border-radius: 18px !important;
+}
+select.text-input,
+input.text-input,
+textarea.text-input,
+.hex-field,
+.credits-preview,
+.swatch-preview {
+  border-radius: 14px !important;
+}
+/* --aqua-round: 1 end */

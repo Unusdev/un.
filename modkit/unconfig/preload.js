@@ -34,4 +34,14 @@ contextBridge.exposeInMainWorld('unconfig', {
   getMenuMusicEnabled: () => ipcRenderer.invoke('unconfig:get-menu-music-enabled'),
   setMenuMusicEnabled: (enabled) => ipcRenderer.invoke('unconfig:set-menu-music-enabled', { enabled }),
 
+  getCreditsPage1: (opts) => ipcRenderer.invoke('unconfig:get-credits-page1', opts),
+  setCreditsPage1: (data) => ipcRenderer.invoke('unconfig:set-credits-page1', data),
+  pickCreditsImage: (opts) => ipcRenderer.invoke('unconfig:pick-credits-image', opts),
+  removeCreditsImage: (opts) => ipcRenderer.invoke('unconfig:remove-credits-image', opts),
+  getCreditsOrder: () => ipcRenderer.invoke('unconfig:get-credits-order'),
+  setCreditsOrder: (data) => ipcRenderer.invoke('unconfig:set-credits-order', data),
+
+  getCreditsVisibility: () => ipcRenderer.invoke('unconfig:get-credits-visibility'),
+  setCreditsVisibility: (data) => ipcRenderer.invoke('unconfig:set-credits-visibility', data),
+
 });

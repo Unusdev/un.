@@ -174,3 +174,34 @@ input[type=range] { accent-color: var(--orchid); flex: 1; min-width: 0; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--chip); border-radius: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+:root { --aqua-tools: 1; }
+button:not(.ghost):not(.wide):not(.dots),
+.menu button { border: 1px solid rgba(0, 0, 0, 0.35) !important; }
+button:not(.ghost):not(.wide):not(.dots) {
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.04) 48%, rgba(0,0,0,0.12) 52%, rgba(0,0,0,0.04) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 1px 2px rgba(0,0,0,0.4) !important;
+}
+button.primary, #modeBtn, .loop-step-btn.active, .bonus-step-btn.active {
+  border-radius: 999px !important;
+  background-image: linear-gradient(180deg, #ffe0c4 0%, #ffb88c 48%, #f0915a 52%, #ffb88c 100%) !important;
+  color: #3a1d0a !important;
+  text-shadow: 0 1px 0 rgba(255,255,255,0.5);
+}
+button, input[type=number], input[type=text], select, .card, .sel, .review, .tile, .menu, .lib, .dlg-box, .stage, .editbar, .fr, .strip, .drop, .dots, .file-row, .polo-tile, .misc-card, .editor-card, .version-card, .dock-bar, .dock-icon-inner, .config-readonly, .bonus-file-card, .hvt-segment-row, .image-asset-row, .btn, .text-input, .hex-field, .config-input, .editor-name-input, .loop-step-btn, .bonus-step-btn, .hvt-style-btn, .back-btn, .misc-card-preview, .editor-sprite-frame, .hvt-preview-frame, .credits-preview, .image-asset-preview, .swatch-preview, .fr canvas, .tile canvas, .dlg-scroll, .review .shot, .stage, .sel .nums input {
+  border-radius: 5px !important;
+}
+button.primary, #modeBtn, .loop-step-btn.active, .bonus-step-btn.active { border-radius: 999px !important; }
+.sel, .review, .card, .editor-card, .misc-card, .version-card, .polo-tile, .config-readonly, .bonus-file-card, .hvt-segment-row, .image-asset-row, .file-row, .dock-bar, .dock-icon-inner, .editbar {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.sel { border-bottom: 1px solid rgba(255,255,255,0.08) !important; padding-left: 0; padding-right: 0; }
+.subhead, .sec h3, .misc-section-title, .editor-card h3 { display: none !important; }
+.tile, .fr { border: 1px solid rgba(255,255,255,0.06); }
+.tile.on, .fr.on { border-color: rgba(0,0,0,0.35); }
+.stage { box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), inset 0 -1px 0 rgba(0,0,0,0.4); }
+.dlg-box { box-shadow: 0 22px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.12) !important; }
+.menu { background-image: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0) 40%) !important; background-color: rgba(43,33,80,0.97) !important; box-shadow: 0 8px 18px rgba(0,0,0,0.5) !important; }
+
