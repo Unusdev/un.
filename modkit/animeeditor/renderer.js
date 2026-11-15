@@ -1672,7 +1672,9 @@ laneSprite.addEventListener('drop', (e) => {
   laneSprite.classList.remove('dropTarget');
   const libIdx = Number(e.dataTransfer.getData('text/plain'));
   if (Number.isNaN(libIdx)) return;
-  placeLibraryFrameOnActive(libIdx);
+  const rect = laneSprite.getBoundingClientRect();
+  const dropFrame = Math.max(0, Math.min(totalFrames - 1, Math.round((e.clientX - rect.left) / pxPerFrame)));
+  placeLibraryFrameAtFrame(libIdx, dropFrame);
 });
 
 frameWidthInput.addEventListener('input', () => { renderFrameLibrary(); renderImageReplacerPreview(); });

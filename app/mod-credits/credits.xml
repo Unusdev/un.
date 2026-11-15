@@ -4,7 +4,7 @@
 UBM CREDITS
 -->
 
-<credits order="credits,modinfo" showCredits="true" showModInfo="true">
+<credits order="modinfo,credits" showCredits="true" showModInfo="true">
 
     <page
         noImage="false"
