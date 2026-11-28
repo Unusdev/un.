@@ -5896,7 +5896,8 @@ video::-webkit-media-controls {
     left: 120px;
 }
 
-#page-splash #home-bt-ubm {
+#page-splash #home-bt-ubm,
+#page-splash #home-bt-desktop {
     position: absolute;
     top: 44px;
     left: 65px;
@@ -8257,4 +8258,17 @@ body.ultrawide .box-popup.middle .flex {
 .darkmode .bt-mini.bt-onoff.active .slider {
     background-color: #bdbdbd;
     border-color: #000;
+}
+
+#page-splash #home-bt-desktop .bck {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#home-bt-desktop .bck img {
+    width: 65%;
+    height: 65%;
+    object-fit: contain;
+    display: block;
 }

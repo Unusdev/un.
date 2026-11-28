@@ -51,6 +51,17 @@ async function listAssetVersions(root) {
     .sort((a, b) => num(a) - num(b) || a.localeCompare(b));
 }
 
+async function stripDevOnly(stageApp) {
+  const idx = path.join(stageApp, 'index.html');
+  let html = await fsp.readFile(idx, 'utf8');
+  html = html.replace(/[ \t]*<div id=['"]home-bt-desktop['"][\s\S]*?<div class=['"]hitzone['"]><\/div>\s*<\/div>[ \t]*\r?\n?/, '');
+  html = html.replace(/[ \t]*<script src=['"]js\/desktop-button\.js['"]><\/script>[ \t]*\r?\n?/g, '');
+  await fsp.writeFile(idx, html);
+  for (const f of [path.join('js', 'desktop-button.js'), path.join('mod-credits', 'desktopicon.png')]) {
+    await fsp.rm(path.join(stageApp, f), { force: true });
+  }
+}
+
 async function buildStage(root, stageDir, name) {
   const appSrc = path.join(root, 'app');
   const nmSrc = path.join(root, 'node_modules', 'node-machine-id');
@@ -60,6 +71,7 @@ async function buildStage(root, stageDir, name) {
   const rootPkg = JSON.parse(await fsp.readFile(path.join(root, 'package.json'), 'utf8'));
   await fsp.mkdir(stageDir, { recursive: true });
   await fsp.cp(appSrc, path.join(stageDir, 'app'), { recursive: true, filter: keep });
+  await stripDevOnly(path.join(stageDir, 'app'));
   await fsp.cp(nmSrc, path.join(stageDir, 'node_modules', 'node-machine-id'), { recursive: true, filter: keep });
   await fsp.copyFile(path.join(PLAYER_DIR, 'main.js'), path.join(stageDir, 'main.js'));
   await fsp.copyFile(path.join(PLAYER_DIR, 'preload.js'), path.join(stageDir, 'preload.js'));
@@ -110,6 +122,10 @@ function verify(packDir) {
   if (fs.existsSync(path.join(packDir, 'resources', 'app.asar'))) problems.push('app.asar present');
   if (!fs.existsSync(path.join(appDir, 'main.js'))) problems.push('main.js missing');
   if (!fs.existsSync(path.join(appDir, 'app', 'index.html'))) problems.push('app/index.html missing');
+  try {
+    const html = fs.readFileSync(path.join(appDir, 'app', 'index.html'), 'utf8');
+    if (/home-bt-desktop|desktop-button\.js/.test(html)) problems.push('desktop button still in index.html');
+  } catch (_) {}
   if (problems.length) throw new Error('Verification failed: ' + problems.join(', '));
 }
 
