@@ -146,6 +146,154 @@ function listVersions() {
   return versions;
 }
 
+function registerVersion(appRoot, id, number) {
+  const xmlPath = path.join(appRoot, 'versions.xml');
+  const xml = fs.readFileSync(xmlPath, 'utf8');
+  if (xml.includes('customIcon="' + id + '/')) return; // already listed
+  if (xml.includes(' ID="' + number + '"')) {
+    throw new Error('versions.xml already uses ID ' + number + '.');
+  }
+
+  const end = xml.lastIndexOf('</line>');
+  if (end === -1) throw new Error('No </line> found in versions.xml.');
+
+  const entry = '  <icon name="Template' + number + '" ID="' + number + '" color="#9E9E9E" textColor="#FFFFFF"'
+    + ' textFont="Sf Mono" textSize="24" outlineColor="#000000" outlineWidth="1" locked="false"'
+    + ' customIcon="' + id + '/icon.png"></icon>\n  ';
+  fs.writeFileSync(xmlPath, xml.slice(0, end) + entry + xml.slice(end), 'utf8');
+}
+
+function moveVersionFolder(appRoot, oldId, n) {
+  const newId = 'asset-v' + n;
+  const from = path.join(appRoot, oldId);
+  const to = path.join(appRoot, newId);
+  if (fs.existsSync(to)) throw new Error(newId + ' already exists.');
+
+  const xmlPath = path.join(appRoot, 'versions.xml');
+  const xml = fs.existsSync(xmlPath) ? fs.readFileSync(xmlPath, 'utf8') : null;
+  if (xml && xml.includes(' ID="' + n + '"')) throw new Error('versions.xml already uses ID ' + n + '.');
+
+  const appJsOld = path.join(from, 'app.js');
+  const appJsSrc = fs.existsSync(appJsOld) ? fs.readFileSync(appJsOld, 'utf8') : null;
+
+  fs.renameSync(from, to);
+  try {
+    if (appJsSrc !== null) {
+      const folderRe = /(this\.folder\s*=\s*)(["'])[^"']*\2/;
+      fs.writeFileSync(
+        path.join(to, 'app.js'),
+        appJsSrc.replace(folderRe, (full, pre, q) => pre + q + newId + '/' + q),
+        'utf8'
+      );
+    }
+    if (xml !== null) fs.writeFileSync(xmlPath, renumberXmlEntry(xml, oldId, newId, n), 'utf8');
+  } catch (err) {
+    fs.renameSync(to, from);
+    if (appJsSrc !== null) fs.writeFileSync(appJsOld, appJsSrc, 'utf8');
+    throw err;
+  }
+
+  for (const key of undoStore.keys()) {
+    if (key.split(':')[1] === oldId) undoStore.delete(key);
+  }
+}
+
+// 2, 5, 7 become 1, 2, 3. Going in ascending order means each target number is already free.
+function compactVersions() {
+  const appRoot = ROOTS.app;
+  if (!appRoot || !fs.existsSync(appRoot)) return;
+  const found = fs.readdirSync(appRoot, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => ({ name: e.name, m: e.name.match(VERSION_DIR_RE) }))
+    .filter((x) => x.m)
+    .map((x) => ({ name: x.name, number: parseInt(x.m[1], 10) }))
+    .sort((a, b) => a.number - b.number);
+
+  found.forEach((v, i) => {
+    if (v.number !== i + 1) moveVersionFolder(appRoot, v.name, i + 1);
+  });
+}
+
+function pruneVersionsXml() {
+  const appRoot = ROOTS.app;
+  if (!appRoot || !fs.existsSync(appRoot)) return;
+  const xmlPath = path.join(appRoot, 'versions.xml');
+  if (!fs.existsSync(xmlPath)) return;
+
+  const xml = fs.readFileSync(xmlPath, 'utf8');
+  const entryRe = /[ \t]*<icon\b[^<>]*?customIcon="(asset-v\d+)\/[^<>]*?(?:\/>|>\s*<\/icon>)\n?/gi;
+  const pruned = xml.replace(entryRe, (whole, id) => (fs.existsSync(path.join(appRoot, id)) ? whole : ''));
+  if (pruned !== xml) fs.writeFileSync(xmlPath, pruned, 'utf8');
+}
+
+function renumberXmlEntry(xml, oldId, newId, newNumber) {
+  const m = xml.match(new RegExp('<icon\\b[^<>]*customIcon="' + oldId + '/[^<>]*>', 'i'));
+  if (!m) return xml;
+  const tag = m[0]
+    .replace(/\bID="\d+"/, 'ID="' + newNumber + '"')
+    .replace('customIcon="' + oldId + '/', 'customIcon="' + newId + '/')
+    // Only auto-renames names like "Template" / "Template3" / "Version 3"; custom names are kept
+    .replace(/\bname="(?:Template|Version ?)\d*"/, 'name="Template' + (newNumber === 1 ? '' : newNumber) + '"');
+  return xml.replace(m[0], () => tag);
+}
+
+function createVersion() {
+  const appRoot = ROOTS.app;
+  if (!appRoot || !fs.existsSync(appRoot)) throw new Error('app folder not found.');
+
+  const source = path.join(TEMPLATE_DIR, 'asset-v');
+  if (!fs.existsSync(path.join(source, 'app.js'))) {
+    throw new Error('template/asset-v/app.js not found.');
+  }
+
+  // Highest existing number + 1 (v1 if there are none)
+  const numbers = fs.readdirSync(appRoot)
+    .map((name) => name.match(VERSION_DIR_RE))
+    .filter(Boolean)
+    .map((m) => parseInt(m[1], 10));
+  const number = Math.max(0, ...numbers) + 1;
+  const id = 'asset-v' + number;
+  const target = path.join(appRoot, id);
+  if (fs.existsSync(target)) throw new Error(id + ' already exists.');
+
+  try {
+    fs.cpSync(source, target, {
+      recursive: true,
+      filter: (src) => path.basename(src) !== '.DS_Store',
+    });
+
+    // Git drops empty folders, so make sure they all exist
+    ['anime', 'img', 'sound/ogg', 'splash', 'video'].forEach((dir) => {
+      fs.mkdirSync(path.join(target, dir), { recursive: true });
+    });
+
+    // Point this.folder at the new directory
+    const appJsPath = path.join(target, 'app.js');
+    const src = fs.readFileSync(appJsPath, 'utf8');
+    const folderRe = /(this\.folder\s*=\s*)(["'])[^"']*\2/;
+    if (!folderRe.test(src)) throw new Error('this.folder not found in template app.js.');
+    fs.writeFileSync(appJsPath, src.replace(folderRe, (full, pre, q) => pre + q + id + '/' + q), 'utf8');
+
+    // Fill in missing polo files, otherwise the disk sync removes the polo from app.js
+    const app = loadAppJsObject(id);
+    for (const entry of app.animearray || []) {
+      const anime = (file) => path.join(target, 'anime', file);
+      ensureFromTemplateOrBlank(anime(poloHdSpriteFileName(entry)), 'polo_temp-sprite-hd.png');
+      ensureFromTemplateOrBlank(anime(poloSpriteFileName(entry)), 'polo_temp-sprite.png');
+      ensureFromTemplateOrBlank(anime(poloJsonFileName(entry)), 'polo_temp.json');
+      ensureFromTemplateOrBlank(path.join(target, 'sound', 'ogg', poloSoundAFileName(entry)), 'polo_temp_a.ogg');
+    }
+
+    registerVersion(appRoot, id, number);
+  } catch (err) {
+    // Don't leave a half-made version behind
+    fs.rmSync(target, { recursive: true, force: true });
+    throw err;
+  }
+
+  return { id, number };
+}
+
 function resolveVersionPath(versionId, ...relParts) {
   if (!VERSION_DIR_RE.test(versionId)) throw new Error('Invalid version id');
   const appRoot = ROOTS.app;
@@ -496,7 +644,126 @@ const CONFIG_FIELD_SPECS = {
 function registerFileViewer(ipcMain = defaultIpcMain, options = {}) {
   ROOTS = options.roots || {};
 
-  ipcMain.handle('versionmaker:list-versions', () => listVersions());
+  ipcMain.handle('versionmaker:list-versions', () => {
+    try { pruneVersionsXml(); } catch (err) { console.error('[versionmaker] prune failed:', err); }
+    try { compactVersions(); } catch (err) { console.error('[versionmaker] renumber failed:', err); }
+    return listVersions();
+  });
+
+  ipcMain.handle('versionmaker:add-version', () => {
+    try {
+      return { ok: true, ...createVersion() };
+    } catch (err) {
+      console.error('[versionmaker] add-version failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:delete-version', async (event, { versionId }) => {
+    try {
+      const dir = resolveVersionPath(versionId);
+      if (!fs.existsSync(dir)) return { ok: false, error: versionId + ' not found.' };
+
+      const choice = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender), {
+        type: 'warning',
+        message: 'are you sure',
+        detail: 'YOU MIGHT WANT TO SAVE YOUR VERSION INCASE?\n\n' + versionId + ' will be moved to the Trash.',
+        buttons: ['Cancel', 'Delete'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (choice.response !== 1) return { ok: false, canceled: true };
+
+      // Remove it from versions.xml, putting the file back if trashing fails
+      const xmlPath = path.join(ROOTS.app, 'versions.xml');
+      const xml = fs.readFileSync(xmlPath, 'utf8');
+      const entryRe = new RegExp('[ \\t]*<icon\\b[^<>]*customIcon="' + versionId + '/[^<>]*?(/>|>\\s*</icon>)\\n?', 'g');
+      fs.writeFileSync(xmlPath, xml.replace(entryRe, ''), 'utf8');
+      try {
+        await require('electron').shell.trashItem(dir);
+      } catch (err) {
+        fs.writeFileSync(xmlPath, xml, 'utf8');
+        throw err;
+      }
+
+      // Forget old undo data so it can't be written into a later version
+      for (const key of undoStore.keys()) {
+        if (key.split(':')[1] === versionId) undoStore.delete(key);
+      }
+      return { ok: true };
+    } catch (err) {
+      console.error('[versionmaker] delete-version failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:gather-version', (event, { versionId }) => {
+    try {
+      const { app: electronApp, shell } = require('electron');
+      const source = resolveVersionPath(versionId);
+      const downloads = electronApp.getPath('downloads');
+
+      // Never overwrite an earlier copy
+      let name = versionId;
+      for (let n = 2; fs.existsSync(path.join(downloads, name)); n++) name = versionId + ' (' + n + ')';
+      const target = path.join(downloads, name);
+
+      fs.cpSync(source, target, { recursive: true, filter: (src) => path.basename(src) !== '.DS_Store' });
+      shell.showItemInFolder(target);
+      return { ok: true, name };
+    } catch (err) {
+      console.error('[versionmaker] gather-version failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('versionmaker:renumber-version', (event, { versionId, newNumber }) => {
+    try {
+      const n = Number(newNumber);
+      if (!Number.isInteger(n) || n < 1) return { ok: false, error: 'Enter a whole number, 1 or higher.' };
+      const newId = 'asset-v' + n;
+      if (newId === versionId) return { ok: false, error: 'It already has that number.' };
+
+      const from = resolveVersionPath(versionId);
+      const to = path.join(ROOTS.app, newId);
+      if (!fs.existsSync(from)) return { ok: false, error: versionId + ' not found.' };
+      if (fs.existsSync(to)) return { ok: false, error: newId + ' already exists.' };
+
+      const xmlPath = path.join(ROOTS.app, 'versions.xml');
+      const xml = fs.existsSync(xmlPath) ? fs.readFileSync(xmlPath, 'utf8') : null;
+      if (xml && xml.includes(' ID="' + n + '"')) {
+        return { ok: false, error: 'versions.xml already uses ID ' + n + '.' };
+      }
+
+      const appJsOld = path.join(from, 'app.js');
+      const appJsSrc = fs.existsSync(appJsOld) ? fs.readFileSync(appJsOld, 'utf8') : null;
+
+      fs.renameSync(from, to);
+      try {
+        if (appJsSrc !== null) {
+          const folderRe = /(this\.folder\s*=\s*)(["'])[^"']*\2/;
+          fs.writeFileSync(
+            path.join(to, 'app.js'),
+            appJsSrc.replace(folderRe, (full, pre, q) => pre + q + newId + '/' + q),
+            'utf8'
+          );
+        }
+        if (xml !== null) fs.writeFileSync(xmlPath, renumberXmlEntry(xml, versionId, newId, n), 'utf8');
+      } catch (err) {
+        fs.renameSync(to, from);
+        if (appJsSrc !== null) fs.writeFileSync(appJsOld, appJsSrc, 'utf8');
+        throw err;
+      }
+
+      for (const key of undoStore.keys()) {
+        if (key.split(':')[1] === versionId) undoStore.delete(key);
+      }
+      return { ok: true, id: newId };
+    } catch (err) {
+      console.error('[versionmaker] renumber-version failed:', err);
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
 
   ipcMain.handle('versionmaker:list-fonts', () => listAvailableFonts());
 

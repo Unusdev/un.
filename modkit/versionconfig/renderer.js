@@ -168,7 +168,64 @@ function renderVersionList() {
       <div class="version-card-sub">${v.id}${v.hasAppJs ? '' : ' &middot; missing app.js'}</div>
     `;
     card.addEventListener('click', () => openVersion(v));
+    addVersionActions(card, v);
     els.versionGrid.appendChild(card);
+  });
+}
+
+document.getElementById('addVersionBtn').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const statusEl = document.getElementById('addVersionStatus');
+  btn.disabled = true;
+  setStatus(statusEl, 'Adding\u2026');
+  try {
+    const res = await window.versionmaker.addVersion();
+    if (!res.ok) {
+      setStatus(statusEl, res.error || 'Failed to add version.', 'err');
+      return;
+    }
+    state.versions = await window.versionmaker.listVersions();
+    renderVersionList();
+    setStatus(statusEl, 'Added Version ' + res.number + ' \u2713', 'ok');
+  } catch (err) {
+    setStatus(statusEl, String(err.message || err), 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function addVersionActions(card, v) {
+  const row = document.createElement('div');
+  row.className = 'beats-btn-row version-actions';
+  row.innerHTML = '<button class="btn btn-ghost">Gather Version</button>'
+    + '<button class="btn btn-ghost">Delete</button>';
+  row.addEventListener('click', (e) => e.stopPropagation()); // don't open the version
+  card.appendChild(row);
+
+  const [gatherBtn, deleteBtn] = row.querySelectorAll('button');
+  const statusEl = document.getElementById('addVersionStatus');
+
+  gatherBtn.addEventListener('click', async () => {
+    gatherBtn.disabled = true;
+    setStatus(statusEl, 'Copying\u2026');
+    const res = await window.versionmaker.gatherVersion(v.id);
+    gatherBtn.disabled = false;
+    if (res.ok) setStatus(statusEl, 'Saved to Downloads/' + res.name + ' \u2713', 'ok');
+    else setStatus(statusEl, res.error || 'Failed to gather.', 'err');
+  });
+
+  deleteBtn.addEventListener('click', async () => {
+    deleteBtn.disabled = true;
+    const res = await window.versionmaker.deleteVersion(v.id);
+    deleteBtn.disabled = false;
+    if (res.canceled) return;
+    if (!res.ok) {
+      setStatus(statusEl, res.error || 'Failed to delete.', 'err');
+      return;
+    }
+    state.versions = await window.versionmaker.listVersions();
+    renderVersionList();
+    setStatus(statusEl, v.label + ' moved to Trash \u2713', 'ok');
   });
 }
 
