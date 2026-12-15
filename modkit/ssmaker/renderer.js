@@ -27,7 +27,7 @@ const state = {
   perRow: 5,
   headH: 199,
   cropY: 0,
-  hd: false,
+  hd: true,
   headColor: null,
   scleraColor: null,
   fine: false,
@@ -139,8 +139,12 @@ function say(t) {
 const Store = {
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('ssmaker', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('parts', { keyPath: 'id' });
+      const r = indexedDB.open('ssmaker', 2);
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains('parts')) db.createObjectStore('parts', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('session')) db.createObjectStore('session', { keyPath: 'id' });
+      };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });
@@ -169,7 +173,124 @@ const Store = {
       db.transaction('parts', 'readwrite').objectStore('parts').delete(id);
     } catch (e) {}
   },
+  async putSession(rec) {
+    try {
+      const db = await this.open();
+      await new Promise((res, rej) => {
+        const tx = db.transaction('session', 'readwrite');
+        tx.objectStore('session').put(rec);
+        tx.oncomplete = res;
+        tx.onerror = tx.onabort = () => rej(tx.error);
+      });
+      db.close();
+    } catch (e) {}
+  },
+  async getSession() {
+    try {
+      const db = await this.open();
+      const rec = await new Promise((res, rej) => {
+        const q = db.transaction('session').objectStore('session').get('last');
+        q.onsuccess = () => res(q.result || null);
+        q.onerror = () => rej(q.error);
+      });
+      db.close();
+      return rec;
+    } catch (e) {
+      return null;
+    }
+  },
+  async clearSession() {
+    try {
+      const db = await this.open();
+      db.transaction('session', 'readwrite').objectStore('session').delete('last');
+    } catch (e) {}
+  },
 };
+
+// ---- Autosave: keeps the latest session so a crash doesn't cost you your work ----
+let initialSig = '';
+let saveOK = false;
+let saveTimer = 0;
+const blobCache = new WeakMap();
+
+function bmpBlob(bmp) {
+  if (!blobCache.has(bmp)) {
+    blobCache.set(bmp, new Promise((res) => {
+      const c = document.createElement('canvas');
+      c.width = bmp.width;
+      c.height = bmp.height;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      c.toBlob(res, 'image/png');
+    }));
+  }
+  return blobCache.get(bmp);
+}
+
+async function saveSession() {
+  if (!saveOK) return;
+  const s = snap();
+  const owns = [];
+  for (const o of s.owns) owns.push({ name: o.name, t: o.t, blob: await bmpBlob(o.bmp) });
+  const bodies = {};
+  for (const k of Object.keys(s.bodies)) bodies[k] = { name: s.bodies[k].name, blob: await bmpBlob(s.bodies[k].bmp) };
+  await Store.putSession({
+    id: 'last',
+    saved: Date.now(),
+    mode: state.mode,
+    tab: state.tab,
+    pristine: lastSig === initialSig,
+    data: { ...s, owns, bodies },
+  });
+}
+
+function scheduleSave() {
+  if (!saveOK) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { saveSession().catch(() => {}); }, 700);
+}
+
+async function applySession(rec) {
+  try {
+    const d = rec.data;
+    const owns = [];
+    for (const o of d.owns) {
+      const bmp = await createImageBitmap(o.blob);
+      blobCache.set(bmp, Promise.resolve(o.blob));
+      owns.push({ name: o.name, bmp, t: o.t });
+    }
+    const bodies = {};
+    for (const k of Object.keys(d.bodies)) {
+      const bmp = await createImageBitmap(d.bodies[k].blob);
+      blobCache.set(bmp, Promise.resolve(d.bodies[k].blob));
+      bodies[k] = { name: d.bodies[k].name, bmp };
+    }
+    if (rec.tab) state.tab = rec.tab;
+    if (rec.mode && rec.mode !== state.mode) setMode(rec.mode);
+    restore({ ...d, owns, bodies });
+    say('Restored your last session.');
+  } catch (e) {
+    say('Could not restore the last session.');
+  }
+}
+
+function offerRestore(rec) {
+  return new Promise((res) => {
+    const when = new Date(rec.saved).toLocaleString();
+    const pick = (fn) => async () => { dlg.remove(); await fn(); res(); };
+    const dlg = h('div', { class: 'dlg' },
+      h('div', { class: 'dlg-box' },
+        h('b', {}, 'Pick up where you left off?'),
+        h('div', { class: 'meta' }, 'Autosaved ' + when),
+        h('div', { class: 'line' },
+          h('span', { class: 'grow' }),
+          h('button', { onclick: pick(() => Store.clearSession()) }, 'start fresh'),
+          h('button', { class: 'primary', onclick: pick(() => applySession(rec)) }, 'restore')
+        )
+      )
+    );
+    document.body.append(dlg);
+  });
+}
 
 const byKind = (k) => state.lib.filter((p) => p.kind === k);
 const byId = (id) => state.lib.find((p) => p.id === id);
@@ -1375,6 +1496,7 @@ function changed() {
   lastSnap = s;
   lastSig = g;
   pushDirty();
+  scheduleSave();
 }
 
 function restore(s) {
@@ -1395,6 +1517,7 @@ function restore(s) {
   lastSnap = s;
   lastSig = sigOf(s);
   pushDirty();
+  scheduleSave();
   clearTimeout(histTimer);
   histTimer = 0;
   if (state.mode === 'normal') {
@@ -1559,9 +1682,16 @@ sheetView.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 state.frames = [defaults()];
-boot().then(() => {
+boot().then(async () => {
   setMode('normal');
   lastSnap = snap();
   lastSig = sigOf(lastSnap);
   baseSig = lastSig;
+  initialSig = lastSig;
+  try {
+    const rec = await Store.getSession();
+    if (rec && !rec.pristine) await offerRestore(rec);
+    else if (rec) await Store.clearSession();
+  } catch (e) {}
+  saveOK = true;
 });
